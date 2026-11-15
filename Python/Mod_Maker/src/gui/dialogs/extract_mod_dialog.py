@@ -56,6 +56,16 @@ class ExtractModDialog(QWidget):
 
         layout.addLayout(form)
 
+        # Botón de extraer
+        btn_extract = QPushButton(translate("dialog.extract_mod.extract"))
+        btn_extract.clicked.connect(self._extract_mod)
+        btn_extract.setDefault(True)
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        btn_row.addWidget(btn_extract)
+        btn_row.addStretch()
+        layout.addLayout(btn_row)
+
         self.mod_edit.textChanged.connect(self._on_mod_changed)
 
     def _on_mod_changed(self) -> None:
@@ -82,7 +92,7 @@ class ExtractModDialog(QWidget):
             )
             return
 
-        output_dir, _ = QFileDialog.getExistingDirectory(
+        output_dir = QFileDialog.getExistingDirectory(
             self,
             translate("dialog.extract_mod.select_output_folder"),
             str(Path.cwd()),
@@ -98,7 +108,7 @@ class ExtractModDialog(QWidget):
                 translate("dialog.extract_mod.title"),
                 translate(
                     "dialog.extract_mod.success",
-                    output=output_dir_path,
+                    dest=output_dir_path,
                 ),
             )
         except Exception as exc:  # pragma: no cover - defensivo

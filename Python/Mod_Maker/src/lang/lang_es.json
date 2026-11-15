@@ -33,6 +33,8 @@
   "dialog.extract_mod.title": "Extraer mod",
   "dialog.extract_mod.select_mod": "Seleccionar mod a extraer:",
   "dialog.extract_mod.destination": "Carpeta de destino:",
+  "dialog.extract_mod.select_mod_file": "Seleccionar archivo de mod",
+  "dialog.extract_mod.select_output_folder": "Seleccionar carpeta de destino",
   "dialog.extract_mod.extract": "Extraer",
   "dialog.rebuild_mod.title": "Reconstruir mod",
   "dialog.rebuild_mod.select_folder": "Seleccionar carpeta con el mod extraído:",
@@ -159,5 +161,15 @@
   "dialog.create_mod.error_name_required": "El nombre del mod es obligatorio.",
   "dialog.create_mod.error_name_invalid": "El nombre del mod no es válido. Use solo letras minúsculas, números y guiones.",
   "dialog.create_mod.error_version_invalid": "La versión no es válida. Use el formato número.número.número (ej. 1.0.0).",
-  "dialog.create_mod.save_as": "Guardar mod como"
+  "dialog.mod.install": "Instalar mod",
+  "dialog.mod.uninstall": "Desinstalar mod",
+  "dialog.mod.rename": "Renombrar mod",
+  "dialog.mod.select_mod": "Seleccionar archivo ZIP del mod a instalar",
+  "dialog.mod.no_folder_configured": "No se ha configurado la carpeta de mods.",
+  "dialog.mod.select_to_rename": "Seleccione un mod para renombrar.",
+  "dialog.mod.update": "Actualizar mod",
+  "dialog.account.title": "Cuenta de Factorio",
+  "dialog.account.username": "Nombre de usuario:",
+  "dialog.account.token": "Token:",
+  "dialog.account.save": "Guardar credenciales"
 }

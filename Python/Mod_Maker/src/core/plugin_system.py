@@ -83,7 +83,7 @@ class PluginSystem:
                 plugin = self._instantiate_plugin(module)
                 if plugin:
                     self._plugins[plugin.game_id] = plugin
-                    logger.info("Plugin cargado: %s (%s)", plugin.game_name, plugin.game_id)
+
             except Exception as exc:  # pragma: no cover - defensivo
                 logger.error("No se pudo cargar el plugin %s: %s", plugin_dir.name, exc)
 

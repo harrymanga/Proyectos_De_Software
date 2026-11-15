@@ -28,8 +28,9 @@ def test_build_mod_zip_with_nested_folder(tmp_path: Path) -> None:
 
     with zipfile.ZipFile(output, "r") as zf:
         names = zf.namelist()
-        assert "DiscoScience/info.json" in names
-        assert "DiscoScience/data.lua" in names
+        assert "DiscoScience_2.0.1/info.json" in names
+        assert "DiscoScience_2.0.1/data.lua" in names
+
 
 
 def test_build_mod_zip_with_info_json_in_subfolder(tmp_path: Path) -> None:
@@ -47,6 +48,7 @@ def test_build_mod_zip_with_info_json_in_subfolder(tmp_path: Path) -> None:
 
     result = build_mod_zip(mod_folder, output_dir)
 
-    expected = output_dir / "MiMod_1.0.0.zip"
+    expected = output_dir / "MiMod.zip"
     assert result == expected
     assert expected.exists()
+

@@ -54,17 +54,6 @@ class RebuildModDialog(QWidget):
         source_row.addWidget(btn_source)
         form.addRow(translate("dialog.rebuild_mod.select_folder"), source_row)
 
-        self.output_edit = QLineEdit()
-        self.output_edit.setReadOnly(True)
-        btn_output = QPushButton(translate("dialog.create_mod.save_as"))
-        btn_output.clicked.connect(self._select_output)
-        output_row = QHBoxLayout()
-        output_row.setContentsMargins(0, 0, 0, 0)
-        output_row.setSpacing(5)
-        output_row.addWidget(self.output_edit)
-        output_row.addWidget(btn_output)
-        form.addRow(translate("dialog.create_mod.save_as"), output_row)
-
         layout.addLayout(form)
 
         btn_layout = QHBoxLayout()
@@ -73,7 +62,6 @@ class RebuildModDialog(QWidget):
 
         self.build_btn = QPushButton(translate("dialog.create_mod.create"))
         self.build_btn.clicked.connect(self._build_mod)
-        self.build_btn.setEnabled(False)
         btn_layout.addWidget(self.build_btn)
 
         btn_layout.addStretch()
@@ -88,16 +76,6 @@ class RebuildModDialog(QWidget):
         if folder:
             self.source_edit.setText(folder)
             self._source_dir = Path(folder)
-
-    def _select_output(self) -> None:
-        file_path, _ = QFileDialog.getSaveFileName(
-            self,
-            translate("dialog.create_mod.save_as"),
-            str(Path.cwd()),
-            "Archivos ZIP (*.zip)",
-        )
-        if file_path:
-            self.output_edit.setText(file_path)
 
     def _build_mod(self) -> None:
         if not self._source_dir or not self._source_dir.is_dir():

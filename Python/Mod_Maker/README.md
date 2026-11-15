@@ -7,7 +7,9 @@ Herramienta multiplataforma para crear, editar y gestionar mods de videojuegos. 
 - Crear mods nuevos para juegos soportados (Factorio: archivos `.zip` con `info.json`).
 - Extraer contenido de mods existentes a una carpeta de trabajo editable.
 - Reconstruir (reempaquetar) mods extraídos y modificados.
-- Gestor de mods por juego: listar, habilitar, deshabilitar y desinstalar mods.
+- Gestor de mods por juego: listar, instalar, desinstalar mods.
+- **Depuración de mods (Debug Adapter):** iniciar, pausar, reanudar y detener sesiones de depuración Lua; gestionar variables y breakpoints; ver salida de consola.
+- **Interfaz de línea de comandos (CLI):** operaciones por terminal con `mod-maker-<juego> <comando> [opciones]`, menú interactivo cuando no se especifica comando.
 - Sistema de plugins para agregar soporte a otros juegos (Unity, Unreal, Source, PAK genérico, etc.).
 - Interfaz gráfica con temas claro y oscuro explícitos.
 - Internacionalización: español e inglés (idiomas adicionales mediante archivos JSON).
@@ -36,6 +38,58 @@ run.bat
 ```
 
 El lanzador `run.sh` / `run.bat` crea el entorno virtual, instala las dependencias y ejecuta la aplicación (norma §56 del sistema de ingeniería de software).
+
+## Uso de la línea de comandos (CLI)
+
+Además de la GUI, se puede usar la CLI para operaciones por terminal:
+
+```bash
+# Ejecutar el lanzador en modo CLI
+./run.sh cli factorio <comando> [opciones]
+```powershell
+# En Windows con run.bat
+run.bat cli factorio <comando> [opciones]
+```
+
+
+# O directamente con Python
+python -m src.cli.mod_cli factorio <comando> [opciones]
+```
+
+Comandos disponibles:
+
+| Comando | Descripción |
+|---------|-------------|
+| `create <nombre>` | Crear un mod nuevo |
+| `extract <mod.zip>` | Extraer un mod a una carpeta |
+| `rebuild <carpeta>` | Reconstruir un mod desde una carpeta |
+| `install <mod.zip>` | Instalar un mod en la carpeta de mods |
+| `uninstall <nombre>` | Desinstalar un mod |
+| `list` | Listar mods instalados |
+| `info <mod.zip>` | Mostrar información de un mod |
+| `debug start <mod>` | Iniciar sesión de depuración |
+| `debug pause <sesión>` | Pausar sesión de depuración |
+| `debug resume <sesión>` | Reanudar sesión de depuración |
+| `debug stop <sesión>` | Detener sesión de depuración |
+| `debug list` | Listar sesiones activas |
+| `variables set <sesión> <nombre> <valor>` | Establecer variable de depuración |
+| `variables get <sesión> <nombre>` | Obtener valor de variable |
+| `variables list <sesión>` | Listar variables de una sesión |
+| `variables remove <sesión> <nombre>` | Eliminar variable |
+| `breakpoints add <sesión> <archivo.lua> <línea>` | Agregar breakpoint |
+| `breakpoints remove <sesión> <archivo.lua> <línea>` | Eliminar breakpoint |
+| `breakpoints list <sesión>` | Listar breakpoints |
+
+Si no se especifica comando, se muestra un menú interactivo.
+
+## Depuración de mods
+
+La herramienta incluye un Debug Adapter para Lua que permite:
+- Iniciar, pausar, reanudar y detener sesiones de depuración.
+- Establecer y eliminar puntos de interrupción en archivos `.lua`.
+- Inspeccionar y modificar variables de depuración.
+- Ver la salida de consola de la depuración.
+
 
 ## Distribución
 

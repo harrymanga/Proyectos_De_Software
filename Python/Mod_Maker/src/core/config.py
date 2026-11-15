@@ -14,6 +14,24 @@ logger = __import__("src.core.logger", fromlist=["get_logger"]).get_logger(__nam
 
 CONFIG_FILE = Path.home() / ".mod_maker" / "config.toml"
 CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def clear_pycache() -> None:
+    """Elimina archivos __pycache__ y .pyc del proyecto para evitar usar código obsoleto."""
+    import shutil
+
+    for pycache_dir in PROJECT_ROOT.rglob("__pycache__"):
+        try:
+            shutil.rmtree(pycache_dir)
+        except OSError:
+            pass
+    for pyc_file in PROJECT_ROOT.rglob("*.pyc"):
+        try:
+            pyc_file.unlink()
+        except OSError:
+            pass
+
 
 DEFAULT_CONFIG = {
     "app": {
@@ -31,6 +49,10 @@ DEFAULT_CONFIG = {
     "security": {
         "allow_path_traversal": False,
         "max_extract_size_mb": 500,
+    },
+    "factorio_account": {
+        "username": "",
+        "token": "",
     },
 }
 
@@ -94,3 +116,15 @@ class ConfigManager:
     def get_factorio_mods_folder(self) -> str | None:
         """Devuelve la carpeta de mods de Factorio configurada, si existe."""
         return self.get("games", "factorio", {}).get("mods_folder") or None
+
+    def get_factorio_account(self) -> dict:
+        """Devuelve la configuración de cuenta de Factorio."""
+        return self._config.get("factorio_account", {})
+
+    def get_factorio_username(self) -> str:
+        """Devuelve el nombre de usuario de Factorio."""
+        return self.get("factorio_account", "username", "")
+
+    def get_factorio_token(self) -> str:
+        """Devuelve el token de Factorio."""
+        return self.get("factorio_account", "token", "")

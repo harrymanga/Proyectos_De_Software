@@ -18,7 +18,7 @@ def test_build_mod_zip_creates_valid_zip(tmp_path: Path) -> None:
     )
     (source / "data.lua").write_text("-- test\n", encoding="utf-8")
 
-    output = tmp_path / "TestMod_1.0.0.zip"
+    output = tmp_path / "source_mod.zip"
     result = build_mod_zip(source, output)
 
     assert result == output
@@ -27,8 +27,9 @@ def test_build_mod_zip_creates_valid_zip(tmp_path: Path) -> None:
 
     with zipfile.ZipFile(output, "r") as zf:
         names = zf.namelist()
-        assert "TestMod/info.json" in names
-        assert "TestMod/data.lua" in names
+        assert "source_mod/info.json" in names
+        assert "source_mod/data.lua" in names
+
 
 
 def test_build_mod_zip_rejects_missing_info_json(tmp_path: Path) -> None:
@@ -64,7 +65,7 @@ def test_build_mod_zip_rejects_invalid_metadata(tmp_path: Path) -> None:
 
 
 def test_build_mod_zip_output_is_directory(tmp_path: Path) -> None:
-    """build_mod_zip genera nombre automático si output es directorio."""
+    """build_mod_zip genera nombre automático desde carpeta fuente si output es directorio."""
     source = tmp_path / "source_mod"
     source.mkdir()
     (source / "info.json").write_text(
@@ -76,9 +77,10 @@ def test_build_mod_zip_output_is_directory(tmp_path: Path) -> None:
 
     result = build_mod_zip(source, output_dir)
 
-    expected = output_dir / "MiMod_2.0.0.zip"
+    expected = output_dir / "source_mod.zip"
     assert result == expected
     assert expected.exists()
+
 
 
 def test_build_mod_zip_blocks_dangerous_extension(tmp_path: Path) -> None:
@@ -96,6 +98,7 @@ def test_build_mod_zip_blocks_dangerous_extension(tmp_path: Path) -> None:
 
     with zipfile.ZipFile(output, "r") as zf:
         names = zf.namelist()
-        assert "TestMod/virus.exe" not in names
-        assert "TestMod/data.lua" in names
-        assert "TestMod/info.json" in names
+        assert "source_mod/virus.exe" not in names
+        assert "source_mod/data.lua" in names
+        assert "source_mod/info.json" in names
+

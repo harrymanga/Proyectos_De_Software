@@ -81,15 +81,23 @@ def build_mod_zip(
         raise SecurityError(f"info.json no es un JSON válido: {exc}") from exc
 
     # Determinar nombre del archivo ZIP de salida
-    mod_folder_name = mod_name or str(metadata.get("name", "mod"))
-    version = mod_version or str(metadata.get("version", "1.0.0"))
+    if mod_name or mod_version:
+        mod_folder_name = mod_name or str(metadata.get("name", "mod"))
+        version = mod_version or str(metadata.get("version", "1.0.0"))
+        final_name = f"{mod_folder_name}_{version}.zip"
+    else:
+        # Usar el nombre de la carpeta fuente tal como está (ej. mi-hu-h_1.0.2.zip)
+        mod_folder_name = source_dir.name
+        final_name = f"{source_dir.name}.zip"
+
 
     # Determinar ruta de salida
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if output_path.is_dir():
-        final_path = output_path / f"{mod_folder_name}_{version}.zip"
+        final_path = output_path / final_name
     else:
         final_path = output_path
+
 
     # Empaquetar archivos: SIEMPRE envolver en una carpeta con el nombre del mod
     # Factorio espera que el ZIP contenga una carpeta con el nombre del mod

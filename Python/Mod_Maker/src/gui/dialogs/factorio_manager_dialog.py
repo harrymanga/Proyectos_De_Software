@@ -5,12 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -62,6 +65,8 @@ class FactorioManagerDialog(QWidget):
         # Lista de mods
         self.mods_list = QListWidget()
         self.mods_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.mods_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.mods_list.customContextMenuRequested.connect(self._show_context_menu)
         layout.addWidget(self.mods_list)
 
         # Botones de acción
@@ -236,4 +241,102 @@ class FactorioManagerDialog(QWidget):
                 self,
                 translate("dialog.create_mod.title"),
                 f"Error desinstalando mod: {exc}",
+            )
+
+    def _show_context_menu(self, position) -> None:
+        """Muestra menú contextual con clic derecho sobre la lista de mods."""
+        item = self.mods_list.itemAt(position)
+        menu = QMenu(self)
+
+        # Siempre disponible: instalar mod
+        install_action = QAction("Instalar mod", self)
+        install_action.triggered.connect(self._install_mod)
+        menu.addAction(install_action)
+
+        if item is not None:
+            menu.addSeparator()
+
+            # Desinstalar mod seleccionado
+            uninstall_action = QAction("Desinstalar mod", self)
+            uninstall_action.triggered.connect(self._uninstall_mod)
+            menu.addAction(uninstall_action)
+
+            # Renombrar mod seleccionado
+            rename_action = QAction("Renombrar mod", self)
+            rename_action.triggered.connect(self._rename_mod)
+            menu.addAction(rename_action)
+
+        menu.exec(self.mods_list.mapToGlobal(position))
+
+    def _rename_mod(self) -> None:
+        """Renombra el mod seleccionado en la lista de mods instalados."""
+        item = self.mods_list.currentItem()
+        if not item:
+            QMessageBox.warning(
+                self,
+                translate("dialog.create_mod.title"),
+                "Seleccione un mod para renombrar.",
+            )
+            return
+
+        current_name = item.text()
+        mods_folder = self.plugin_system.get_game_folder(self.game_id)
+        if not mods_folder:
+            return
+
+        current_path = Path(mods_folder) / current_name
+        if not current_path.exists():
+            QMessageBox.warning(
+                self,
+                translate("dialog.create_mod.title"),
+                f"El archivo '{current_name}' no existe en la carpeta de mods.",
+            )
+            return
+
+        new_name, ok = QInputDialog.getText(
+            self,
+            translate("dialog.create_mod.title"),
+            f"Nuevo nombre para '{current_name}':",
+            text=current_name,
+        )
+        if not ok or not new_name.strip():
+            return
+
+        new_name = new_name.strip()
+        if new_name == current_name:
+            return
+
+        # Validar nombre (sin caracteres prohibidos)
+        forbidden = {"/", "\\", ":", "*", "?", "\"", "<", ">", "|"}
+        if any(char in new_name for char in forbidden):
+            QMessageBox.warning(
+                self,
+                translate("dialog.create_mod.title"),
+                "El nombre contiene caracteres prohibidos.",
+            )
+            return
+
+        new_path = Path(mods_folder) / new_name
+        if new_path.exists():
+            QMessageBox.warning(
+                self,
+                translate("dialog.create_mod.title"),
+                f"Ya existe un mod con el nombre '{new_name}'.",
+            )
+            return
+
+        try:
+            current_path.rename(new_path)
+            self.refresh_mods()
+            QMessageBox.information(
+                self,
+                translate("dialog.create_mod.title"),
+                f"Mod renombrado: {current_name} -> {new_name}",
+            )
+        except Exception as exc:  # pragma: no cover - defensivo
+            logger.error("Error renombrando mod: %s", exc)
+            QMessageBox.critical(
+                self,
+                translate("dialog.create_mod.title"),
+                f"Error renombrando mod: {exc}",
             )

@@ -45,9 +45,22 @@ if exist system-packages.txt (
         )
     )
 )
+::: Determinar modo de ejecución
+set "MODO=gui"
+if "%~1"=="cli" (
+    set "MODO=cli"
+    shift
+) else if "%~1"=="gui" (
+    shift
+)
 
-:: Ejecutar la aplicación
-echo [Mod_Maker] Ejecutando Mod_Maker...
-python -m src.gui.main_window
+::: Ejecutar la aplicación
+if "%MODO%"=="cli" (
+    echo [Mod_Maker] Ejecutando Mod_Maker CLI...
+    python -m src.cli.mod_cli %*
+) else (
+    echo [Mod_Maker] Ejecutando Mod_Maker GUI...
+    python -m src.gui.main_window
+)
 
 endlocal

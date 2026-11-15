@@ -15,9 +15,10 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QInputDialog,
     QMainWindow,
     QMessageBox,
     QSplitter,
@@ -26,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.config import ConfigManager
+from src.core.config import ConfigManager, clear_pycache
 from src.core.factorio_mod import FactorioMod, ModMetadata
 from src.core.i18n import i18n, translate
 from src.core.logger import get_logger
@@ -159,6 +160,10 @@ class MainWindow(QMainWindow):
         dark_action.triggered.connect(lambda: self._set_theme("dark"))
         theme_menu.addAction(light_action)
         theme_menu.addAction(dark_action)
+        # Cuenta de Factorio
+        account_action = QAction(translate("dialog.account.title"), self)
+        account_action.triggered.connect(self._show_factorio_account_dialog)
+        settings_menu.addAction(account_action)
 
         # Ayuda
         help_menu = menu_bar.addMenu(translate("menu.help"))
@@ -199,6 +204,36 @@ class MainWindow(QMainWindow):
     def _set_theme(self, theme: str) -> None:
         self.config.set("app", "theme", theme)
         self._apply_theme()
+
+    def _show_factorio_account_dialog(self) -> None:
+        """Muestra el diálogo para configurar la cuenta de Factorio."""
+        username = self.config.get_factorio_username()
+        token = self.config.get_factorio_token()
+
+        username_text, ok1 = QInputDialog.getText(
+            self,
+            translate("dialog.account.title"),
+            translate("dialog.account.username"),
+            text=username,
+        )
+        if not ok1:
+            return
+        token_text, ok2 = QInputDialog.getText(
+            self,
+            translate("dialog.account.title"),
+            translate("dialog.account.token"),
+            text=token,
+        )
+        if not ok2:
+            return
+
+        self.config.set("factorio_account", "username", username_text)
+        self.config.set("factorio_account", "token", token_text)
+        QMessageBox.information(
+            self,
+            translate("dialog.account.title"),
+            translate("dialog.account.save"),
+        )
 
     def _require_factorio_plugin(self) -> bool:
         if self.factorio_plugin is None:
@@ -322,10 +357,6 @@ class MainWindow(QMainWindow):
         self.ops_panel._rebuild_mod()
         self.explorer_panel.refresh_mods()
 
-    def _open_factorio_manager_old(self) -> None:
-        """Método legacy mantenido por compatibilidad."""
-        self._open_factorio_manager()
-
     def _new_item(self) -> None:
         if not self._require_factorio_plugin():
             return
@@ -396,6 +427,7 @@ class MainWindow(QMainWindow):
 
 def main() -> None:
     """Punto de entrada de la aplicación GUI."""
+    clear_pycache()
     app = QApplication(sys.argv)
     app.setApplicationName("Mod_Maker")
     window = MainWindow()

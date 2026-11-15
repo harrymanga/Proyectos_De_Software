@@ -14,6 +14,8 @@ Incluye:
 
 from __future__ import annotations
 
+import re
+import shutil
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,6 +41,11 @@ from PySide6.QtWidgets import (
 from src.core.i18n import translate
 from src.core.logger import get_logger
 from src.core.mod_file_manager import ModFileManager
+from src.core.security import (
+    SecurityError,
+    is_dangerous_extension,
+    validate_extraction_target,
+)
 from src.core.syntax_highlighter import SyntaxHighlighterFactory
 from src.gui.widgets.lua_completer import LuaCompleter
 from src.plugins.factorio_group.factorio_plugin import FactorioPlugin
@@ -250,7 +257,13 @@ class EditModTab(QWidget):
         menu.exec(self.files_tree.mapToGlobal(position))
 
     def _extract_mod(self) -> None:
-        """Extrae el mod a un directorio temporal para edición."""
+        """Extrae el mod a un directorio temporal para edición.
+
+        Valida path traversal y bloquea extensiones peligrosas (norma §25,
+        ADR-004). Usa validate_extraction_target por miembro del ZIP.
+        Detecta carpeta raíz común para evitar carpetas anidadas dobles
+        cuando el nombre del destino coincide con la carpeta raíz del ZIP.
+        """
         try:
             self._temp_dir = TemporaryDirectory(prefix="modmaker_edit_")
             self._extracted_dir = Path(self._temp_dir.name) / "extracted"
@@ -259,14 +272,54 @@ class EditModTab(QWidget):
             if not zipfile.is_zipfile(self.mod_path):
                 QMessageBox.critical(
                     self,
-                    "Error",
-                    "El archivo no es un ZIP válido.",
+                    translate("dialog.mod.error"),
+                    translate("dialog.mod.invalid_zip"),
                 )
                 self._close_tab()
                 return
 
             with zipfile.ZipFile(self.mod_path, "r") as zip_ref:
-                zip_ref.extractall(self._extracted_dir)
+                members = [m for m in zip_ref.infolist() if m.filename]
+
+                # Detectar carpeta raíz común para evitar carpetas duplicadas
+                root_folder = self._get_common_root_folder(members)
+
+                # Solo quitar la carpeta raíz si el nombre del destino coincide
+                strip_root = False
+                if root_folder:
+                    root_name = root_folder.rstrip("/")
+                    strip_root = self._extracted_dir.name == root_name
+
+                for member in members:
+                    member_path = member.filename
+
+                    # Si hay carpeta raíz común y debemos quitarla
+                    if strip_root and member_path.startswith(root_folder):
+                        member_path = member_path[len(root_folder):]
+
+                    if not member_path:
+                        continue
+
+                    # Prevenir path traversal (norma §25)
+                    target = validate_extraction_target(self._extracted_dir, member_path)
+
+                    if member.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        continue
+
+                    # Bloquear extensiones peligrosas
+                    if is_dangerous_extension(Path(member.filename)):
+                        logger.warning(
+                            "Saltando archivo potencialmente peligroso: %s",
+                            member.filename,
+                        )
+                        continue
+
+                    # Crear directorios padre para archivos dentro del ZIP
+                    target.parent.mkdir(parents=True, exist_ok=True)
+
+                    with zip_ref.open(member) as source, target.open("wb") as sink:
+                        shutil.copyfileobj(source, sink)
 
             # Detectar la carpeta contenedora del mod
             info_files = []
@@ -291,51 +344,53 @@ class EditModTab(QWidget):
             self.file_manager = ModFileManager(self._source_dir)
 
             self._populate_files_list()
+        except SecurityError as exc:
+            logger.error("Error de seguridad extrayendo mod: %s", exc)
+            QMessageBox.critical(
+                self,
+                translate("dialog.mod.error"),
+                str(exc),
+            )
+            self._close_tab()
         except Exception as exc:  # pragma: no cover - defensivo
             logger.error("Error extrayendo mod para editar: %s", exc)
             QMessageBox.critical(
                 self,
-                "Error",
-                f"No se pudo extraer el mod: {exc}",
+                translate("dialog.mod.error"),
+                translate("dialog.mod.extract_failed", error=str(exc)),
             )
             self._close_tab()
+
+    @staticmethod
+    def _get_common_root_folder(members: list) -> str | None:
+        """Detecta si todos los miembros del ZIP comparten una carpeta raíz común.
+
+        Devuelve la carpeta raíz con trailing slash (ej. 'MiMod_1.0.0/') o None
+        si no hay una carpeta común.
+        """
+        if not members:
+            return None
+
+        first = members[0].filename
+        if "/" not in first:
+            return None
+
+        candidate = first.split("/")[0] + "/"
+
+        for member in members[1:]:
+            if not member.filename.startswith(candidate):
+                return None
+
+        return candidate
+
+
+
 
     def _populate_files_list(self) -> None:
         """Llena la lista de archivos extraídos en forma de árbol."""
         if not self._extracted_dir:
             return
         self.files_tree.clear()
-
-        def add_items(parent_item: QTreeWidgetItem, dir_path: Path) -> None:
-            try:
-                items = sorted(dir_path.iterdir())
-            except PermissionError:
-                return
-            for item_path in items:
-                rel_path = item_path.relative_to(self._extracted_dir)
-                item = QTreeWidgetItem(parent_item)
-                item.setText(0, item_path.name)
-                item.setData(0, Qt.ItemDataRole.UserRole, str(item_path))
-
-                if item_path.is_dir():
-                    item.setText(0, f"📁 {item_path.name}")
-                    item.setData(0, Qt.ItemDataRole.UserRole + 1, True)  # Es carpeta
-                    item.setData(0, Qt.ItemDataRole.UserRole + 2, str(rel_path))  # Ruta relativa
-                    add_items(item, item_path)
-                elif item_path.suffix.lower() in EDITABLE_EXTENSIONS:
-                    item.setText(0, f"📄 {item_path.name}")
-                    item.setData(0, Qt.ItemDataRole.UserRole + 1, False)  # Es archivo editable
-                    item.setData(0, Qt.ItemDataRole.UserRole + 2, str(rel_path))
-                elif item_path.suffix.lower() in IMAGE_EXTENSIONS:
-                    item.setText(0, f"🖼️ {item_path.name}")
-                    item.setData(0, Qt.ItemDataRole.UserRole + 1, False)
-                    item.setData(0, Qt.ItemDataRole.UserRole + 2, str(rel_path))
-                else:
-                    item.setText(0, f"📎 {item_path.name}")
-                    item.setData(0, Qt.ItemDataRole.UserRole + 1, False)
-                    item.setData(0, Qt.ItemDataRole.UserRole + 2, str(rel_path))
-
-                self.files_tree.addTopLevelItem(item)
 
         self._populate_tree_recursive(self._extracted_dir, self.files_tree)
 
@@ -508,8 +563,8 @@ class EditModTab(QWidget):
             self.save_btn.setEnabled(False)
             QMessageBox.information(
                 self,
-                "Guardado",
-                f"Cambios guardados en {self._current_file.name}",
+                translate("dialog.mod.save_title"),
+                translate("dialog.mod.save_msg", name=self._current_file.name),
             )
         except Exception as exc:
             logger.error("Error guardando archivo: %s", exc)
@@ -534,7 +589,6 @@ class EditModTab(QWidget):
 
         file_name = file_name.strip()
 
-        import re
         if not re.match(r'^[a-zA-Z0-9_\-\.]+$', file_name):
             QMessageBox.warning(
                 self,
@@ -572,7 +626,6 @@ class EditModTab(QWidget):
 
         folder_name = folder_name.strip()
 
-        import re
         if not re.match(r'^[a-zA-Z0-9_\-\.]+$', folder_name):
             QMessageBox.warning(
                 self,
@@ -624,7 +677,6 @@ class EditModTab(QWidget):
 
         new_name = new_name.strip()
 
-        import re
         if not re.match(r'^[a-zA-Z0-9_\-\.]+$', new_name):
             QMessageBox.warning(
                 self,

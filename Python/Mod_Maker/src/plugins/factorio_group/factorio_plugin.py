@@ -19,8 +19,6 @@ import zipfile
 from pathlib import Path
 from typing import Any, ClassVar
 
-from src.core.debug_adapter import DebugSession
-from src.core.factorio_mod import ModMetadata
 from src.core.lua_debugger import LuaDebugAdapter
 from src.core.mod_packager import build_mod_zip
 from src.core.security import (
@@ -34,6 +32,10 @@ logger = __import__("src.core.logger", fromlist=["get_logger"]).get_logger(__nam
 
 INFO_JSON = "info.json"
 BACKUP_SUFFIX = ".bak"
+
+
+class ModAlreadyInstalledError(Exception):
+    """Excepción lanzada cuando se intenta instalar un mod que ya existe."""
 
 
 class FactorioPlugin(GamePlugin):
@@ -110,6 +112,21 @@ class FactorioPlugin(GamePlugin):
         """Devuelve la carpeta de mods de Factorio detectada o configurada."""
         return self.detect_installation()
 
+    def is_mods_folder_configured(self) -> bool:
+        """Verifica si hay una carpeta de mods configurada o detectada."""
+        return self.get_mods_folder() is not None
+
+    @property
+    def debug_adapter(self) -> LuaDebugAdapter:
+        """Devuelve el adaptador de depuración Lua, inicializándolo si es necesario."""
+        if self._debug_adapter is None:
+            self._debug_adapter = LuaDebugAdapter()
+        return self._debug_adapter
+
+    def is_debug_supported(self) -> bool:
+        """Verifica si la depuración Lua está disponible en este sistema."""
+        return self.debug_adapter.is_supported()
+
     def _mods_folder(self) -> Path:
         """Devuelve la carpeta de mods como Path, o lanza SecurityError si no se encuentra."""
         folder = self.get_mods_folder()
@@ -119,36 +136,6 @@ class FactorioPlugin(GamePlugin):
                 "Configúrela manualmente en la aplicación."
             )
         return Path(folder)
-
-    # ------------------------------------------------------------------
-    # Validación
-    # ------------------------------------------------------------------
-
-    def _find_info_json(self, zip_ref: zipfile.ZipFile) -> str | None:
-        """Busca el archivo info.json dentro de un ZIP de forma robusta.
-
-        Busca:
-        - Exacto: "info.json"
-        - Case-insensitive: "INFO.JSON", "Info.json", etc.
-        - Con prefijo de ruta: "./info.json", "folder/info.json", etc.
-
-        Devuelve el nombre exacto del miembro en el ZIP, o None si no se encuentra.
-        """
-        names = zip_ref.namelist()
-        # 1. Búsqueda exacta
-        if INFO_JSON in names:
-            return INFO_JSON
-        # 2. Búsqueda case-insensitive de nombre base
-        for name in names:
-            base = name.split("/")[-1].split("\\")[-1]
-            if base.lower() == INFO_JSON.lower():
-                return name
-        # 3. Búsqueda de cualquier entrada que termine con /info.json o \info.json
-        for name in names:
-            normalized = name.replace("\\", "/")
-            if normalized.endswith("/" + INFO_JSON) or normalized == INFO_JSON:
-                return name
-        return None
 
     def validate(self, mod_path: Path) -> bool:
         """Valida que un archivo .zip sea un mod de Factorio válido.
@@ -185,11 +172,7 @@ class FactorioPlugin(GamePlugin):
         return True
 
     def validate_folder(self, folder_path: Path) -> bool:
-        """Valida que una carpeta extraída sea un mod de Factorio válido.
-
-        Un mod válido es una carpeta que contiene un archivo info.json
-        con JSON parseable y los campos obligatorios (name, version).
-        """
+        """Valida que una carpeta extraída sea un mod de Factorio válido."""
         folder_path = Path(folder_path)
         if not folder_path.exists() or not folder_path.is_dir():
             logger.warning("La carpeta no existe o no es válida: %s", folder_path)
@@ -216,35 +199,42 @@ class FactorioPlugin(GamePlugin):
             return False
         return True
 
-    def get_metadata(self, mod_path: Path) -> dict[str, Any] | None:
-        """Lee los metadatos info.json de un mod de Factorio.
+    def _find_info_json(self, zip_ref: zipfile.ZipFile) -> str | None:
+        """Busca el archivo info.json dentro de un ZIP de forma robusta.
 
-        Devuelve None si el mod no es válido o no se pueden leer los metadatos.
+        Busca:
+        - Exacto: "info.json"
+        - Case-insensitive: "INFO.JSON", "Info.json", etc.
+        - Con prefijo de ruta: "./info.json", "folder/info.json", etc.
+
+        Devuelve el nombre exacto del miembro en el ZIP, o None si no se encuentra.
         """
-        mod_path = Path(mod_path)
-        if not self.validate(mod_path):
-            return None
-        try:
-            with zipfile.ZipFile(mod_path, "r") as zip_ref:
-                info_member = self._find_info_json(zip_ref)
-                if info_member is None:
-                    return None
-                info_data = zip_ref.read(info_member)
-                return json.loads(info_data.decode("utf-8"))
-        except Exception as exc:  # pragma: no cover - defensivo
-            logger.error("No se pudieron leer los metadatos de %s: %s", mod_path, exc)
-            return None
-
-    # ------------------------------------------------------------------
-    # Extracción y reconstrucción
-    # ------------------------------------------------------------------
+        names = zip_ref.namelist()
+        # 1. Búsqueda exacta
+        if INFO_JSON in names:
+            return INFO_JSON
+        # 2. Búsqueda case-insensitive de nombre base
+        for name in names:
+            base = name.split("/")[-1].split("\\")[-1]
+            if base.lower() == INFO_JSON.lower():
+                return name
+        # 3. Búsqueda de cualquier entrada que termine con /info.json o \info.json
+        for name in names:
+            normalized = name.replace("\\", "/")
+            if normalized.endswith("/" + INFO_JSON) or normalized == INFO_JSON:
+                return name
+        return None
 
     def extract(self, mod_path: Path, dest_dir: Path) -> None:
         """Extrae un mod .zip de Factorio a dest_dir con validación de seguridad.
 
-        - Evita path traversal.
+        - Evita path traversal (norma §25).
         - Bloquea extensiones potencialmente peligrosas.
         - Crea la carpeta de destino si no existe.
+        - Si todos los miembros del ZIP comparten una carpeta raíz común
+          (ej. MiMod_1.0.0/) y el nombre de dest_dir coincide con esa carpeta,
+          se elimina la carpeta raíz del path interno para evitar carpetas
+          anidadas dobles (ej. MiMod_1.0.0/MiMod_1.0.0/data.lua).
         """
         mod_path = Path(mod_path)
         dest_dir = Path(dest_dir)
@@ -254,22 +244,74 @@ class FactorioPlugin(GamePlugin):
             raise SecurityError(f"El archivo no es un mod de Factorio válido: {mod_path}")
 
         with zipfile.ZipFile(mod_path, "r") as zip_ref:
-            for member in zip_ref.infolist():
+            members = [m for m in zip_ref.infolist() if m.filename]
+
+            # Detectar carpeta raíz común si todos los miembros comparten un prefijo
+            root_folder = self._get_common_root_folder(members)
+
+            # Solo quitar la carpeta raíz si el nombre del destino coincide con ella,
+            # evitando carpetas duplicadas (ej. dest = "MiMod_1.0.0", root = "MiMod_1.0.0/")
+            strip_root = False
+            if root_folder:
+                root_name = root_folder.rstrip("/")
+                strip_root = dest_dir.name == root_name
+
+            for member in members:
                 member_path = member.filename
-                # Evitar directorios absolutos o traversal
+
+                # Si hay carpeta raíz común y debemos quitarla
+                if strip_root and member_path.startswith(root_folder):
+                    member_path = member_path[len(root_folder):]
+
+                if not member_path:
+                    continue
+
+                # Evitar path traversal (norma §25)
                 target = validate_extraction_target(dest_dir, member_path)
+
                 if member.is_dir():
                     target.mkdir(parents=True, exist_ok=True)
                     continue
+
+                # Crear directorios padre para archivos dentro del ZIP
+                target.parent.mkdir(parents=True, exist_ok=True)
+
                 # Bloquear extensiones peligrosas
-                if is_dangerous_extension(Path(member_path)):
+                if is_dangerous_extension(Path(member.filename)):
                     logger.warning(
-                        "Saltando archivo potencialmente peligroso: %s", member_path
+                        "Saltando archivo potencialmente peligroso: %s",
+                        member.filename,
                     )
                     continue
+
                 with zip_ref.open(member) as source, target.open("wb") as sink:
                     shutil.copyfileobj(source, sink)
+
         logger.info("Mod extraído correctamente: %s -> %s", mod_path, dest_dir)
+
+    @staticmethod
+    def _get_common_root_folder(members: list) -> str | None:
+        """Detecta si todos los miembros del ZIP comparten una carpeta raíz común.
+
+        Devuelve la carpeta raíz con trailing slash (ej. 'MiMod_1.0.0/') o None
+        si no hay una carpeta común.
+        """
+        if not members:
+            return None
+
+        first = members[0].filename
+        if "/" not in first:
+            return None
+
+        candidate = first.split("/")[0] + "/"
+
+        for member in members[1:]:
+            if not member.filename.startswith(candidate):
+                return None
+
+        return candidate
+
+
 
     def build(self, source_dir: Path, output_path: Path) -> None:
         """Empaqueta source_dir como un mod .zip de Factorio en output_path.
@@ -292,21 +334,16 @@ class FactorioPlugin(GamePlugin):
         factorio_version: str = "2.0",
         dependencies: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Crea un diccionario de metadatos info.json para un mod nuevo.
-
-        Valida los campos según la documentación oficial de Factorio:
-        https://lua-api.factorio.com/latest/auxiliary/mod-structure.html#info.json
-        """
-        metadata = ModMetadata(
-            name=name,
-            version=version,
-            author=author,
-            description=description,
-            factorio_version=factorio_version,
-            dependencies=dependencies or [],
-        )
-        metadata.validate()
-        return metadata.to_dict()
+        """Crea un diccionario de metadatos info.json para un mod nuevo."""
+        metadata = {
+            "name": name,
+            "version": version,
+            "author": author,
+            "description": description,
+            "factorio_version": factorio_version,
+            "dependencies": dependencies or [],
+        }
+        return metadata
 
     def save_info_json(self, source_dir: Path, metadata: dict[str, Any]) -> None:
         """Guarda info.json dentro de la carpeta de origen del mod."""
@@ -317,77 +354,30 @@ class FactorioPlugin(GamePlugin):
             json.dump(metadata, f, indent=2, ensure_ascii=False)
         logger.info("info.json guardado en %s", info_path)
 
-    # ------------------------------------------------------------------
-    # Instalación / desinstalación / lista
-    # ------------------------------------------------------------------
+    def get_metadata(self, mod_path: Path) -> dict[str, Any] | None:
+        """Lee los metadatos info.json de un mod de Factorio.
 
-    def _backup_file(self, file_path: Path) -> Path:
-        """Crea una copia de seguridad de un archivo antes de modificarlo.
-
-        Devuelve la ruta de la copia de seguridad.
-        """
-        backup_path = file_path.with_suffix(file_path.suffix + BACKUP_SUFFIX)
-        if backup_path.exists():
-            backup_path.unlink()
-        shutil.copy2(file_path, backup_path)
-        logger.info("Copia de seguridad creada: %s", backup_path)
-        return backup_path
-
-    def install_mod(self, mod_path: Path) -> None:
-        """Instala un mod .zip en la carpeta de mods de Factorio.
-
-        - Valida que sea un mod de Factorio válido.
-        - Crea copia de seguridad si el mod ya existe.
-        - No sobresale sin aviso.
+        Devuelve None si el mod no es válido o no se pueden leer los metadatos.
         """
         mod_path = Path(mod_path)
-        mods_folder = self._mods_folder()
-        mods_folder.mkdir(parents=True, exist_ok=True)
-
         if not self.validate(mod_path):
-            raise SecurityError(f"El archivo no es un mod de Factorio válido: {mod_path}")
-
-        dest = mods_folder / mod_path.name
-        if dest.exists():
-            self._backup_file(dest)
-            logger.info("Mod ya instalado, se creó copia de seguridad: %s", dest.name)
-
-        shutil.copy2(mod_path, dest)
-        logger.info("Mod instalado: %s -> %s", mod_path, dest)
-
-    def uninstall_mod(self, mod_name: str) -> None:
-        """Desinstala un mod de la carpeta de mods de Factorio.
-
-        Crea una copia de seguridad antes de eliminar.
-        """
-        mods_folder = self._mods_folder()
-        target = mods_folder / mod_name
-        if not target.exists():
-            raise SecurityError(f"El mod no está instalado: {mod_name}")
-
-        self._backup_file(target)
-        target.unlink()
-        logger.info("Mod desinstalado: %s", target)
-
-    def list_installed_mods(self) -> list[Path]:
-        """Lista los mods instalados en la carpeta de mods de Factorio."""
-        mods_folder = self._mods_folder()
-        if not mods_folder.exists():
-            return []
-        return sorted(
-            p for p in mods_folder.iterdir()
-            if p.is_file() and p.suffix.lower() in self.supported_extensions
-        )
+            return None
+        try:
+            with zipfile.ZipFile(mod_path, "r") as zip_ref:
+                info_member = self._find_info_json(zip_ref)
+                if info_member is None:
+                    return None
+                info_data = zip_ref.read(info_member)
+                return json.loads(info_data.decode("utf-8"))
+        except Exception as exc:  # pragma: no cover - defensivo
+            logger.error("No se pudieron leer los metadatos de %s: %s", mod_path, exc)
+            return None
 
     def get_installed_mod_metadata(self, mod_name: str) -> dict[str, Any] | None:
         """Lee los metadatos de un mod ya instalado."""
         mods_folder = self._mods_folder()
         target = mods_folder / mod_name
         return self.get_metadata(target)
-
-    # ------------------------------------------------------------------
-    # Detección de conflictos y dependencias
-    # ------------------------------------------------------------------
 
     def check_dependencies(self, metadata: dict[str, Any]) -> list[str]:
         """Verifica si las dependencias del mod están instaladas.
@@ -434,7 +424,10 @@ class FactorioPlugin(GamePlugin):
         metadata = self.get_metadata(mod_path)
         if metadata is None:
             conflicts.append(
-                {"tipo": "metadata", "mensaje": "No se pudieron leer los metadatos."}
+                {
+                    "tipo": "metadata",
+                    "mensaje": "No se pudieron leer los metadatos.",
+                }
             )
             return conflicts
 
@@ -468,86 +461,168 @@ class FactorioPlugin(GamePlugin):
 
         return conflicts
 
-    # ------------------------------------------------------------------
-    # Depuración de mods (Fase 9)
-    # ------------------------------------------------------------------
+    def _backup_file(self, file_path: Path) -> Path:
+        """Crea una copia de seguridad de un archivo o carpeta antes de modificarlo.
 
-    @property
-    def debug_adapter(self) -> LuaDebugAdapter:
-        """Devuelve el adaptador de depuración Lua, creándolo si es necesario."""
-        if self._debug_adapter is None:
-            self._debug_adapter = LuaDebugAdapter()
-        return self._debug_adapter
+        Devuelve la ruta de la copia de seguridad.
+        """
+        backup_path = Path(str(file_path) + BACKUP_SUFFIX)
+        if backup_path.exists():
+            if backup_path.is_dir():
+                shutil.rmtree(backup_path)
+            else:
+                backup_path.unlink()
+        if file_path.is_dir():
+            shutil.copytree(file_path, backup_path)
+        else:
+            shutil.copy2(file_path, backup_path)
+        logger.info("Copia de seguridad creada: %s", backup_path)
+        return backup_path
 
-    def is_debug_supported(self) -> bool:
-        """Devuelve True si la depuración de mods está soportada."""
-        return self.debug_adapter.is_supported()
+    def install_mod(self, mod_path: Path) -> None:
+        """Instala un mod .zip en la carpeta de mods de Factorio.
 
-    def create_debug_session(self, session_id: str, mod_path: Path) -> DebugSession | None:
+        - Valida que sea un mod de Factorio válido.
+        - Si el mod ya existe, informa al llamador (lanza ModAlreadyInstalledError).
+        - No sobrescribe sin aviso.
+        """
+        mod_path = Path(mod_path)
+        mods_folder = self._mods_folder()
+        mods_folder.mkdir(parents=True, exist_ok=True)
+
+        if not self.validate(mod_path):
+            raise SecurityError(f"El archivo no es un mod de Factorio válido: {mod_path}")
+
+        dest = mods_folder / mod_path.name
+        if dest.exists():
+            # Si el archivo de origen es el mismo que el destino, no se puede copiar
+            try:
+                if mod_path.resolve() == dest.resolve():
+                    raise ModAlreadyInstalledError(
+                        f"El mod '{mod_path.name}' ya está instalado y es el mismo archivo."
+                    )
+            except (OSError, RuntimeError):
+                pass
+            # Si existe pero es diferente archivo, crear copia de seguridad
+            self._backup_file(dest)
+            logger.info("Mod ya instalado, se creó copia de seguridad: %s", dest.name)
+
+        shutil.copy2(mod_path, dest)
+        logger.info("Mod instalado: %s -> %s", mod_path, dest)
+
+    def uninstall_mod(self, mod_name: str, keep_backup: bool = False) -> None:
+        """Desinstala un mod de la carpeta de mods de Factorio.
+
+        Crea una copia de seguridad antes de eliminar solo si keep_backup es True.
+        Valida que mod_name sea solo un nombre de archivo (sin rutas)
+        para prevenir escritura fuera de la carpeta de mods (norma §25).
+        """
+        mod_name = Path(mod_name).name
+        if "/" in mod_name or "\\" in mod_name:
+            raise SecurityError(
+                f"Nombre de mod inválido (no se permiten rutas): {mod_name}"
+            )
+        mods_folder = self._mods_folder()
+        target = mods_folder / mod_name
+        if not target.exists():
+            raise SecurityError(f"El mod no está instalado: {mod_name}")
+
+        if keep_backup:
+            self._backup_file(target)
+        target.unlink()
+        logger.info("Mod desinstalado: %s", target)
+
+
+    def list_installed_mods(self) -> list[Path]:
+        """Lista los mods instalados en la carpeta de mods de Factorio.
+
+        Acepta tanto archivos .zip como carpetas descomprimidas (Factorio
+        acepta ambos formatos). Una carpeta es válida si contiene info.json.
+        """
+        mods_folder = self._mods_folder()
+        if not mods_folder.exists():
+            return []
+        result: list[Path] = []
+        for p in sorted(mods_folder.iterdir()):
+            if p.is_file() and p.suffix.lower() in self.supported_extensions:
+                result.append(p)
+            elif p.is_dir() and (p / INFO_JSON).exists():
+                result.append(p)
+        return result
+
+    def uninstall_mod(self, mod_name: str, keep_backup: bool = False) -> None:
+        """Desinstala un mod de la carpeta de mods de Factorio.
+
+        Acepta tanto archivos .zip como carpetas descomprimidas.
+        Crea una copia de seguridad antes de eliminar solo si keep_backup es True.
+        Valida que mod_name sea solo un nombre de archivo (sin rutas)
+        para prevenir escritura fuera de la carpeta de mods (norma §25).
+        """
+        mod_name = Path(mod_name).name
+        if "/" in mod_name or "\\" in mod_name:
+            raise SecurityError(
+                f"Nombre de mod inválido (no se permiten rutas): {mod_name}"
+            )
+        mods_folder = self._mods_folder()
+        target = mods_folder / mod_name
+        if not target.exists():
+            raise SecurityError(f"El mod no está instalado: {mod_name}")
+
+        if keep_backup:
+            self._backup_file(target)
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        logger.info("Mod desinstalado: %s", target)
+    # ========================================================================
+    # Métodos de delegación de depuración (Debug Adapter)
+    # ========================================================================
+
+    def create_debug_session(self, session_id: str, mod_path: Path) -> Any:
         """Crea una nueva sesión de depuración para un mod."""
-        if not self.is_debug_supported():
-            logger.warning("Depuración Lua no disponible en este sistema")
-            return None
         return self.debug_adapter.create_session(session_id, mod_path)
-
-    def get_debug_session(self, session_id: str) -> DebugSession | None:
-        """Devuelve una sesión de depuración existente."""
-        return self.debug_adapter.get_session(session_id)
-
-    def remove_debug_session(self, session_id: str) -> None:
-        """Elimina una sesión de depuración."""
-        self.debug_adapter.remove_session(session_id)
 
     def start_debug(self, session_id: str) -> bool:
         """Inicia la depuración de una sesión."""
-        session = self.get_debug_session(session_id)
-        if session is None:
-            return False
         return self.debug_adapter.start(session_id)
 
     def pause_debug(self, session_id: str) -> bool:
         """Pausa la depuración de una sesión."""
-        session = self.get_debug_session(session_id)
-        if session is None:
-            return False
         return self.debug_adapter.pause(session_id)
 
     def resume_debug(self, session_id: str) -> bool:
         """Reanuda la depuración de una sesión."""
-        session = self.get_debug_session(session_id)
-        if session is None:
-            return False
         return self.debug_adapter.resume(session_id)
 
     def stop_debug(self, session_id: str) -> bool:
         """Detiene la depuración de una sesión."""
-        session = self.get_debug_session(session_id)
-        if session is None:
-            return False
         return self.debug_adapter.stop(session_id)
 
-    def set_debug_breakpoint(self, session_id: str, file_path: str,
-                             line: int, condition: str | None = None) -> bool:
-        """Establece un punto de interrupción en una sesión de depuración."""
-        return self.debug_adapter.set_breakpoint(
-            session_id, file_path, line, condition
-        )
-
-    def remove_debug_breakpoint(self, session_id: str, file_path: str,
-                                line: int) -> bool:
-        """Elimina un punto de interrupción de una sesión de depuración."""
-        return self.debug_adapter.remove_breakpoint(
-            session_id, file_path, line
-        )
-
     def get_debug_variables(self, session_id: str) -> dict[str, Any]:
-        """Obtiene las variables inspeccionables de una sesión de depuración."""
+        """Obtiene las variables de depuración de una sesión."""
         return self.debug_adapter.get_variables(session_id)
+
+    def set_lua_variable(self, session_id: str, name: str, value: Any) -> None:
+        """Establece una variable de Lua en una sesión de depuración."""
+        self.debug_adapter.set_lua_variable(session_id, name, value)
+
+    def remove_debug_variable(self, session_id: str, name: str) -> bool:
+        """Elimina una variable de Lua de una sesión de depuración."""
+        return self.debug_adapter.remove_lua_variable(session_id, name)
+
+    def set_debug_breakpoint(
+        self, session_id: str, file_path: str, line: int
+    ) -> bool:
+        """Establece un punto de interrupción en una sesión de depuración."""
+        return self.debug_adapter.set_breakpoint(session_id, file_path, line)
+
+    def remove_debug_breakpoint(
+        self, session_id: str, file_path: str, line: int
+    ) -> bool:
+        """Elimina un punto de interrupción de una sesión de depuración."""
+        return self.debug_adapter.remove_breakpoint(session_id, file_path, line)
 
     def get_debug_output(self, session_id: str) -> list[str]:
         """Obtiene la salida de consola de una sesión de depuración."""
         return self.debug_adapter.get_output(session_id)
-
-    def get_executable_lines(self, file_path: Path) -> list[int]:
-        """Devuelve las líneas ejecutables de un archivo Lua para breakpoints."""
-        return self.debug_adapter._get_executable_lines(file_path)

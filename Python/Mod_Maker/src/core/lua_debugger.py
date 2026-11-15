@@ -116,9 +116,9 @@ class LuaDebugAdapter(DebugAdapter):
         return True
 
     def resume(self, session_id: str) -> bool:
-        """Reanuda la ejecución de una sesión Lua pausada."""
+        """Reanuda la ejecución de una sesión Lua."""
         session = self.get_session(session_id)
-        if session is None or not session.is_paused:
+        if session is None or not session.is_running:
             return False
         session.is_paused = False
         session.add_output("Depuración reanudada")
