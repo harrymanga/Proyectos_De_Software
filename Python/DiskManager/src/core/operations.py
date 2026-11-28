@@ -11,7 +11,7 @@ import os
 import shutil
 import shlex
 import signal
-import subprocess
+import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -31,6 +31,7 @@ class DiskOperations:
     def __init__(self) -> None:
         self._running = False
         self._process: Optional[subprocess.Popen] = None
+        self._lock = threading.Lock()
         self._priv_cmd: list[str] = self._detect_privilege_command()
 
     def _detect_privilege_command(self) -> list[str]:
@@ -61,27 +62,30 @@ class DiskOperations:
         grupo (bash + dd + pv + dd hijos), evitando que queden procesos
         huérfanos escribiendo en el disco tras cancelar.
         """
-        if self._process is None:
+        with self._lock:
+            proc = self._process
+            self._process = None
+            self._running = False
+
+        if proc is None:
             return
-        pgid = self._process.pid
+
+        pgid = proc.pid
         try:
             os.killpg(pgid, signal.SIGTERM)
             try:
-                self._process.wait(timeout=5)
+                proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 try:
                     os.killpg(pgid, signal.SIGKILL)
                 except (PermissionError, ProcessLookupError):
                     pass
                 try:
-                    self._process.wait(timeout=5)
+                    proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
         except (PermissionError, ProcessLookupError):
             pass
-        finally:
-            self._process = None
-            self._running = False
 
     def _run(
         self,
@@ -100,20 +104,24 @@ class DiskOperations:
             shell=shell,
             start_new_session=True,
         )
+        # Capturar referencia local para evitar carrera con cancel()
+        proc = self._process
+        pgid = proc.pid
 
         output_lines: list[str] = []
-        assert self._process.stdout is not None
-        for line in iter(self._process.stdout.readline, ""):
+        assert proc.stdout is not None
+        for line in iter(proc.stdout.readline, ""):
             if not line:
                 break
             output_lines.append(line)
             if on_output:
                 on_output(line)
 
-        self._process.wait()
-        returncode = self._process.returncode
-        self._running = False
-        self._process = None
+        proc.wait()
+        returncode = proc.returncode
+        with self._lock:
+            self._running = False
+            self._process = None
 
         return OperationResult(
             success=returncode == 0,
