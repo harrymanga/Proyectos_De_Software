@@ -116,7 +116,7 @@ class MainWindow(QMainWindow):
         self.disks: list[Disk] = []
         self.ops = DiskOperations()
         self.scan_thread: Optional[ScanThread] = None
-        self.selected_operation: Optional[str] = None
+        self.op_thread: Optional[OperationThread] = None
         self._cancelled = False
 
         # Referencias a los widgets de parámetros por operación
