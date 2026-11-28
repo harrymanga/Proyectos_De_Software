@@ -12,10 +12,8 @@ import shlex
 import shutil
 import signal
 import subprocess
+import threading
 from dataclasses import dataclass
-from typing import Callable, Optional
-
-
 @dataclass
 class OperationResult:
     success: bool
