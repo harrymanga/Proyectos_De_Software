@@ -245,7 +245,7 @@ class DiskOperations:
 
         cmd_str = (
             f"dd if={shlex.quote(source)} bs={shlex.quote(block_size)} | "
-            f"pv | dd of={shlex.quote(actual_dest)} bs={shlex.quote(block_size)}"
+            f"pv -f | dd of={shlex.quote(actual_dest)} bs={shlex.quote(block_size)}"
         )
 
         dd_result = self._run_privileged(["bash", "-c", cmd_str], on_output=on_output)
