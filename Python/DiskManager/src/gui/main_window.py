@@ -116,8 +116,8 @@ class MainWindow(QMainWindow):
         self.disks: list[Disk] = []
         self.ops = DiskOperations()
         self.scan_thread: Optional[ScanThread] = None
-        self.op_thread: Optional[OperationThread] = None
         self.selected_operation: Optional[str] = None
+        self._cancelled = False
 
         # Referencias a los widgets de parámetros por operación
         self._param_widgets: dict[str, dict[str, QWidget]] = {}
@@ -853,12 +853,19 @@ class MainWindow(QMainWindow):
     def _on_cancel(self) -> None:
         if self.ops is not None:
             self.ops.cancel()
+        self._cancelled = True
         if self.op_thread is not None:
+            self._set_busy(False)
+            self.op_thread = None
             self._log(self.i18n.t("status.cancelled"))
-
     def _on_operation_finished(self, success: bool, message: str) -> None:
         self._set_busy(False)
-        if success:
+        if self._cancelled:
+            self.status_label.setText(self.i18n.t("status.cancelled"))
+            QMessageBox.information(self, self.i18n.t("messages.cancelled_title"),
+                                    self.i18n.t("messages.cancelled"))
+            self._cancelled = False
+        elif success:
             self.status_label.setText(self.i18n.t("status.operation_completed"))
             QMessageBox.information(self, self.i18n.t("messages.success"), message)
         else:
