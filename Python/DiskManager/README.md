@@ -47,9 +47,9 @@ chmod +x run.sh
 
 | Botón | Acción | Comando subyacente |
 |---|---|---|
-| Clonar disco | Origen → Destino | `sudo dd if=ORIGEN of=DESTINO bs=4M status=progress && sync` |
-| Crear imagen | Disco/partición → `.img`/`.iso` | `sudo dd if=ORIGEN of=ARCHIVO bs=4M status=progress && sync` |
-| Restaurar imagen | `.img`/`.iso` → Destino | `sudo dd if=ARCHIVO of=DESTINO bs=4M status=progress && sync` |
+| Clonar disco | Origen → Destino | `sudo dd if=ORIGEN of=DESTINO bs=4M status=progress && sync` (progreso seleccionable: Ninguno / dd / pv) |
+| Crear imagen | Disco/partición → `.img`/`.iso` | `sudo dd if=ORIGEN of=ARCHIVO bs=4M status=progress && sync` (progreso seleccionable: Ninguno / dd / pv) |
+| Restaurar imagen | `.img`/`.iso` → Destino | `sudo dd if=ARCHIVO of=DESTINO bs=4M status=progress && sync` (progreso seleccionable: Ninguno / dd / pv) |
 | Reparar disco | Partición NTFS | `sudo ntfsfix -d /dev/sdXN` |
 
 ## Qué esperar

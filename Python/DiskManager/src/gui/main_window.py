@@ -379,7 +379,12 @@ class MainWindow(QMainWindow):
         if include_pv:
             cb = QComboBox()
             cb.setObjectName("pv_cb")
-            cb.addItems([self.i18n.t("actions.show_progress")])
+            cb.addItems([
+                self.i18n.t("progress.none"),
+                self.i18n.t("progress.dd"),
+                self.i18n.t("progress.pv"),
+            ])
+            cb.setCurrentText(self.i18n.t("progress.dd"))
             grid.addWidget(QLabel(self.i18n.t("actions.progress")), row, 0)
             grid.addWidget(cb, row, 1)
             widgets["pv_label"] = QLabel(self.i18n.t("actions.progress"))
@@ -656,10 +661,17 @@ class MainWindow(QMainWindow):
             return text
         return "4194304"
 
-    def _use_pv(self) -> bool:
+    def _progress_mode(self) -> str:
         widgets = self._param_widgets.get(self.selected_operation, {})
-        return "pv_cb" in widgets
-
+        combo = widgets.get("pv_cb")
+        if combo is not None:
+            text = combo.currentText()
+            if text == self.i18n.t("progress.none"):
+                return "none"
+            if text == self.i18n.t("progress.pv"):
+                return "pv"
+            return "dd"
+        return "none"
     # ------------------------------------------------------------------ Ejecución
     def _set_busy(self, busy: bool) -> None:
         self.btn_execute.setEnabled(not busy)
@@ -700,7 +712,7 @@ class MainWindow(QMainWindow):
             )
             if confirm != QMessageBox.StandardButton.Yes:
                 return
-            self._start_operation(self.ops.clone_device, src, dst, self._block_size(), use_pv=self._use_pv())
+            self._start_operation(self.ops.clone_device, src, dst, self._block_size(), progress_mode=self._progress_mode())
 
         elif op == OP_CREATE_IMAGE:
             src = self._selected_source()
@@ -713,7 +725,7 @@ class MainWindow(QMainWindow):
             if not result.safe:
                 QMessageBox.warning(self, self.i18n.t("messages.confirm_title"), result.reason)
                 return
-            self._start_operation(self.ops.create_image, src, img, self._block_size(), use_pv=self._use_pv())
+            self._start_operation(self.ops.create_image, src, img, self._block_size(), progress_mode=self._progress_mode())
 
         elif op == OP_RESTORE:
             img = self._selected_image()
@@ -734,7 +746,7 @@ class MainWindow(QMainWindow):
             )
             if confirm != QMessageBox.StandardButton.Yes:
                 return
-            self._start_operation(self.ops.restore_image, img, dst, self._block_size(), use_pv=self._use_pv())
+            self._start_operation(self.ops.restore_image, img, dst, self._block_size(), progress_mode=self._progress_mode())
 
         elif op == OP_REPAIR:
             src = self._selected_source()

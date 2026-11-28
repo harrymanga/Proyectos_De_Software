@@ -121,18 +121,27 @@ class DiskOperations:
         source: str,
         destination: str,
         block_size: str = "4M",
+        progress_mode: str = "dd",
         on_output: Optional[Callable[[str], None]] = None,
     ) -> OperationResult:
         """Ejecuta dd sin shell, pasando rutas como argumentos separados.
 
+        progress_mode:
+          - "none": dd sin barra de progreso.
+          - "dd":  dd con status=progress (por defecto).
+          - "pv":  dd | pv | dd encadenado en Python (sin shell).
+
         Ejecuta dd con privilegios y, si tiene éxito, ejecuta sync también
         con privilegios para vaciar las cachés de escritura en disco.
         """
-        dd_result = self._run_privileged(
-            ["dd", f"if={source}", f"of={destination}",
-             f"bs={block_size}", "status=progress"],
-            on_output=on_output,
-        )
+        if progress_mode == "pv":
+            return self._run_dd_pv(source, destination, block_size, on_output)
+
+        dd_args = ["dd", f"if={source}", f"of={destination}", f"bs={block_size}"]
+        if progress_mode == "dd":
+            dd_args.append("status=progress")
+
+        dd_result = self._run_privileged(dd_args, on_output=on_output)
         if not dd_result.success:
             return dd_result
 
@@ -147,40 +156,122 @@ class DiskOperations:
             )
         return dd_result
 
+    def _run_dd_pv(
+        self,
+        source: str,
+        destination: str,
+        block_size: str = "4M",
+        on_output: Optional[Callable[[str], None]] = None,
+    ) -> OperationResult:
+        """Ejecuta dd | pv | dd encadenado en Python, sin shell.
+
+        Evita pasar por un interprete de comandos para no reabrir el vector
+        de inyeccion de shell (CAND-01).
+        """
+        try:
+            p1 = subprocess.Popen(
+                ["dd", f"if={source}"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            p2 = subprocess.Popen(
+                ["pv"],
+                stdin=p1.stdout,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            p1.stdout.close()
+
+            p3 = subprocess.Popen(
+                ["dd", f"of={destination}", f"bs={block_size}"],
+                stdin=p2.stdout,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            p2.stdout.close()
+
+            output_lines: list[str] = []
+            assert p3.stdout is not None
+            for line in iter(p3.stdout.readline, ""):
+                if not line:
+                    break
+                output_lines.append(line)
+                if on_output:
+                    on_output(line)
+
+            p3.wait()
+            p2.wait()
+            p1.wait()
+
+            if p3.returncode != 0:
+                return OperationResult(
+                    success=False,
+                    returncode=p3.returncode,
+                    stdout="".join(output_lines),
+                    stderr="",
+                    command="dd | pv | dd",
+                )
+
+            sync_result = subprocess.run(["sync"], capture_output=True, text=True)
+            if sync_result.returncode != 0:
+                return OperationResult(
+                    success=False,
+                    returncode=sync_result.returncode,
+                    stdout="".join(output_lines),
+                    stderr=sync_result.stderr or "sync falló",
+                    command="dd | pv | dd && sync",
+                )
+            return OperationResult(
+                success=True,
+                returncode=0,
+                stdout="".join(output_lines),
+                stderr="",
+                command="dd | pv | dd",
+            )
+        except Exception as exc:  # noqa: BLE001 — no dejar el hilo bloqueado
+            return OperationResult(
+                success=False,
+                returncode=-1,
+                stdout="",
+                stderr=str(exc),
+                command="dd | pv | dd",
+            )
+
     def clone_device(
         self,
         source: str,
         destination: str,
         block_size: str = "4M",
-        use_pv: bool = False,
+        progress_mode: str = "dd",
         on_output: Optional[Callable[[str], None]] = None,
     ) -> OperationResult:
         """Clona source (disco o partición) a destination usando dd."""
-        # use_pv se ignora: el progreso ya proviene de status=progress de dd
-        # y evita depender de pipes en shell (inyección de comandos).
-        return self._run_dd(source, destination, block_size, on_output)
+        return self._run_dd(source, destination, block_size, progress_mode, on_output)
 
     def create_image(
         self,
         source: str,
         image_path: str,
         block_size: str = "4M",
-        use_pv: bool = False,
+        progress_mode: str = "dd",
         on_output: Optional[Callable[[str], None]] = None,
     ) -> OperationResult:
         """Crea una imagen (.img/.iso) de source en image_path."""
-        return self._run_dd(source, image_path, block_size, on_output)
+        return self._run_dd(source, image_path, block_size, progress_mode, on_output)
 
     def restore_image(
         self,
         image_path: str,
         destination: str,
         block_size: str = "4M",
-        use_pv: bool = False,
+        progress_mode: str = "dd",
         on_output: Optional[Callable[[str], None]] = None,
     ) -> OperationResult:
         """Restaura image_path a destination (disco o partición)."""
-        return self._run_dd(image_path, destination, block_size, on_output)
+        return self._run_dd(image_path, destination, block_size, progress_mode, on_output)
 
     def repair_partition(
         self,
