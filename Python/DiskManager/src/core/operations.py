@@ -81,12 +81,13 @@ class DiskOperations:
                 on_output(line)
 
         self._process.wait()
+        returncode = self._process.returncode
         self._running = False
         self._process = None
 
         return OperationResult(
-            success=self._process.returncode == 0,
-            returncode=self._process.returncode,
+            success=returncode == 0,
+            returncode=returncode,
             stdout="".join(output_lines),
             stderr="",
             command=cmd if isinstance(cmd, str) else " ".join(cmd),
