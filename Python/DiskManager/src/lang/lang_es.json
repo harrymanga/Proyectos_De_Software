@@ -18,6 +18,8 @@
   "actions.compress": "Comprimir con gzip",
   "actions.decompress": "Descomprimir con gzip",
   "messages.confirm_title": "Confirmar operación de escritura",
+  "messages.cancelled_title": "Operación cancelada",
+  "messages.cancelled": "La operación fue cancelada por el usuario.",
   "messages.confirm_destructive": "¿Está seguro? Esta operación sobrescribirá {destination} y todos sus datos se perderán irreversiblemente.",
   "progress.none": "Ninguno",
   "progress.dd": "dd",
