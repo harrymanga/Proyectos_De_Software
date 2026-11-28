@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Lanzador sin fricción para DiskManager (§56 de AI_SOFTWARE_ENGINEERING_SYSTEM.md)
 # Crea .venv, instala dependencias Python y paquetes del sistema, luego ejecuta la app.
+# Antes de ejecutar, limpia .venv y archivos de caché (__pycache__, *.pyc, *.pyo).
 
 set -euo pipefail
 
@@ -70,7 +71,30 @@ install_system_packages() {
     esac
 }
 
+limpiar_entorno() {
+    log "Limpiando archivos temporales y caché..."
+    if [[ -d "$VENV_DIR" ]]; then
+        log "Eliminando entorno virtual existente..."
+        rm -rf "$VENV_DIR"
+    fi
+    if find . -name "__pycache__" -type d 2>/dev/null | grep -q .; then
+        find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+        log "Eliminados directorios __pycache__"
+    fi
+    if find . -name "*.pyc" -type f 2>/dev/null | grep -q .; then
+        find . -name "*.pyc" -type f -delete 2>/dev/null || true
+        log "Eliminados archivos .pyc"
+    fi
+    if find . -name "*.pyo" -type f 2>/dev/null | grep -q .; then
+        find . -name "*.pyo" -type f -delete 2>/dev/null || true
+        log "Eliminados archivos .pyo"
+    fi
+    log "Limpieza completada."
+}
+
 main() {
+    limpiar_entorno
+
     # Detectar Python
     if ! command -v python3 >/dev/null 2>&1; then
         log "ERROR: python3 no está instalado."
@@ -93,16 +117,14 @@ main() {
 
     # Instalar dependencias Python
     if [[ -f "$REQUIREMENTS" ]]; then
-        log "Instalando dependencias Python..."
+        log "Instalando dependencias de Python..."
         python3 -m pip install -r "$REQUIREMENTS"
     fi
 
     # Instalar paquetes del sistema si se proporcionan
     if [[ -f "$SYSTEM_PACKAGES" ]]; then
         pm=$(detect_package_manager)
-        if ! install_system_packages "$pm"; then
-            log "Continuando aunque faltan paquetes del sistema..."
-        fi
+        install_system_packages "$pm"
     fi
 
     # Ejecutar la aplicación
