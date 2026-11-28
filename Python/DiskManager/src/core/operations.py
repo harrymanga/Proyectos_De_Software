@@ -8,8 +8,8 @@ gráficos, mostrando un diálogo de contraseña nativo cuando es necesario.
 from __future__ import annotations
 
 import os
-import shutil
 import shlex
+import shutil
 import signal
 import threading
 from dataclasses import dataclass
