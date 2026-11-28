@@ -215,100 +215,49 @@ class DiskOperations:
         temp_file: bool = False,
         on_output: Optional[Callable[[str], None]] = None,
     ) -> OperationResult:
-        """Ejecuta dd | pv | dd encadenado en Python, sin shell.
+        """Ejecuta dd | pv | dd encadenado en Python, sin shell directo.
 
-        Evita pasar por un interprete de comandos para no reabrir el vector
-        de inyeccion de shell (CAND-01).
+        Ejecuta todo el pipeline ante pkexec/sudo usando shlex.quote() para
+        escapar cada argumento, evitando inyeccion de shell (CAND-01).
+        Ejecuta dd con privilegios para poder leer/escribir dispositivos de
+        bloque que requieren root.
         """
+        import shlex
+
         actual_dest = f"{destination}.tmp" if temp_file else destination
 
-        try:
-            p1 = subprocess.Popen(
-                ["dd", f"if={source}"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            p2 = subprocess.Popen(
-                ["pv"],
-                stdin=p1.stdout,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            p1.stdout.close()
+        cmd_str = (
+            f"dd if={shlex.quote(source)} bs={shlex.quote(block_size)} | "
+            f"pv | dd of={shlex.quote(actual_dest)} bs={shlex.quote(block_size)}"
+        )
 
-            p3 = subprocess.Popen(
-                ["dd", f"of={actual_dest}", f"bs={block_size}"],
-                stdin=p2.stdout,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            p2.stdout.close()
-
-            output_lines: list[str] = []
-            assert p3.stdout is not None
-            for line in iter(p3.stdout.readline, ""):
-                if not line:
-                    break
-                output_lines.append(line)
-                if on_output:
-                    on_output(line)
-
-            p3.wait()
-            p2.wait()
-            p1.wait()
-
-            if p3.returncode != 0:
-                if temp_file:
-                    self._remove_temp(actual_dest)
-                return OperationResult(
-                    success=False,
-                    returncode=p3.returncode,
-                    stdout="".join(output_lines),
-                    stderr="",
-                    command="dd | pv | dd",
-                )
-
-            if temp_file:
-                try:
-                    os.replace(actual_dest, destination)
-                except OSError as exc:
-                    self._remove_temp(actual_dest)
-                    return OperationResult(
-                        success=False,
-                        returncode=-1,
-                        stdout="".join(output_lines),
-                        stderr=f"No se pudo renombrar el archivo temporal: {exc}",
-                        command="dd | pv | dd",
-                    )
-
-            sync_result = subprocess.run(["sync"], capture_output=True, text=True)
-            if sync_result.returncode != 0:
-                return OperationResult(
-                    success=False,
-                    returncode=sync_result.returncode,
-                    stdout="".join(output_lines),
-                    stderr=sync_result.stderr or "sync falló",
-                    command="dd | pv | dd && sync",
-                )
-            return OperationResult(
-                success=True,
-                returncode=0,
-                stdout="".join(output_lines),
-                stderr="",
-                command="dd | pv | dd",
-            )
-        except Exception as exc:  # noqa: BLE001 — no dejar el hilo bloqueado
+        dd_result = self._run_privileged(["bash", "-c", cmd_str], on_output=on_output)
+        if not dd_result.success:
             if temp_file:
                 self._remove_temp(actual_dest)
+            return dd_result
+
+        if temp_file:
+            try:
+                os.replace(actual_dest, destination)
+            except OSError as exc:
+                self._remove_temp(actual_dest)
+                return OperationResult(
+                    success=False,
+                    returncode=-1,
+                    stdout=dd_result.stdout,
+                    stderr=f"No se pudo renombrar el archivo temporal: {exc}",
+                    command=dd_result.command,
+                )
+
+        sync_result = self._run_privileged(["sync"])
+        if not sync_result.success:
             return OperationResult(
                 success=False,
-                returncode=-1,
-                stdout="",
-                stderr=str(exc),
-                command="dd | pv | dd",
+                returncode=sync_result.returncode,
+                stdout=dd_result.stdout,
+                stderr=sync_result.stderr or "sync falló",
+                command=dd_result.command + " && sync",
             )
 
     def _run_dd_compress(
