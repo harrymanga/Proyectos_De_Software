@@ -8,6 +8,7 @@ gráficos, mostrando un diálogo de contraseña nativo cuando es necesario.
 from __future__ import annotations
 
 import os
+import select
 import shlex
 import shutil
 import signal
@@ -107,13 +108,20 @@ class DiskOperations:
 
         output_lines: list[str] = []
         assert proc.stdout is not None
-        for line in iter(proc.stdout.readline, ""):
-            if not line:
-                break
-            output_lines.append(line)
-            if on_output:
-                on_output(line)
 
+        # Leer salida con timeout para poder detectar cancelación periódicamente
+        while self._running:
+            # Esperar hasta 0.5 segundos por datos en stdout
+            ready, _, _ = select.select([proc.stdout], [], [], 0.5)
+            if ready:
+                line = proc.stdout.readline()
+                if not line:
+                    break
+                output_lines.append(line)
+                if on_output:
+                    on_output(line)
+
+        # Esperar a que el proceso termine
         proc.wait()
         returncode = proc.returncode
         with self._lock:
