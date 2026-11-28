@@ -15,7 +15,7 @@
   "actions.show_progress": "Show progress",
   "actions.progress": "Progress",
   "actions.temp_file": "Use temporary file",
-  "actions.compress": "Compress with gzip",
+  "actions.decompress": "Decompress with gzip",
   "messages.confirm_title": "Confirm write operation",
   "messages.confirm_destructive": "Are you sure? This will overwrite {destination} and all its data will be lost irreversibly.",
   "progress.none": "None",

@@ -259,6 +259,7 @@ class MainWindow(QMainWindow):
             include_image=True,
             include_bs=True,
             include_pv=True,
+            include_decompress=True,
         )
         self.stack.addWidget(self.page_restore)
 
@@ -321,6 +322,7 @@ class MainWindow(QMainWindow):
         include_pv: bool,
         include_temp_file: bool = False,
         include_compress: bool = False,
+        include_decompress: bool = False,
     ) -> QWidget:
         """Construye una página de parámetros para el stacked widget."""
         page = QWidget()
@@ -422,7 +424,13 @@ class MainWindow(QMainWindow):
             cb_comp.setObjectName("compress_cb")
             grid.addWidget(cb_comp, row, 0)
             widgets["compress_cb"] = cb_comp
+        if include_decompress:
+            cb_dec = QCheckBox(self.i18n.t("actions.decompress"))
+            cb_dec.setObjectName("decompress_cb")
+            grid.addWidget(cb_dec, row, 0)
+            widgets["decompress_cb"] = cb_dec
             row += 1
+
 
 
         layout.addLayout(grid)
@@ -719,9 +727,16 @@ class MainWindow(QMainWindow):
         cb = widgets.get("compress_cb")
         if cb is not None:
             return cb.isChecked()
+
+    def _decompress(self) -> bool:
+        widgets = self._param_widgets.get(self.selected_operation, {})
+        cb = widgets.get("decompress_cb")
+        if cb is not None:
+            return cb.isChecked()
         return False
 
     # ------------------------------------------------------------------ Ejecución
+
     def _set_busy(self, busy: bool) -> None:
         self.btn_execute.setEnabled(not busy)
         self.btn_cancel.setEnabled(busy)
@@ -795,7 +810,7 @@ class MainWindow(QMainWindow):
             )
             if confirm != QMessageBox.StandardButton.Yes:
                 return
-            self._start_operation(self.ops.restore_image, img, dst, self._block_size(), progress_mode=self._progress_mode(), temp_file=self._temp_file())
+            self._start_operation(self.ops.restore_image, img, dst, self._block_size(), progress_mode=self._progress_mode(), decompress=self._decompress(), temp_file=self._temp_file())
 
         elif op == OP_REPAIR:
             src = self._selected_source()

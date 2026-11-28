@@ -444,7 +444,7 @@ class DiskOperations:
             source, image_path, block_size, progress_mode, temp_file, on_output
         )
 
-    def restore_image(
+    def _run_dd_decompress(
         self,
         image_path: str,
         destination: str,
@@ -453,7 +453,115 @@ class DiskOperations:
         temp_file: bool = False,
         on_output: Optional[Callable[[str], None]] = None,
     ) -> OperationResult:
-        """Restaura image_path a destination (disco o partición)."""
+        """Descomprime una imagen .gz y la restaura a destination.
+
+        Ejecuta gunzip -c pipeado a dd sin shell, evitando inyeccion de
+        comandos (CAND-01).
+        """
+        actual_dest = f"{destination}.tmp" if temp_file else destination
+
+        try:
+            p1 = subprocess.Popen(
+                ["gunzip", "-c", image_path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            p2 = subprocess.Popen(
+                ["dd", f"of={actual_dest}", f"bs={block_size}"],
+                stdin=p1.stdout,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            p1.stdout.close()
+
+            output_lines: list[str] = []
+            assert p2.stdout is not None
+            for line in iter(p2.stdout.readline, ""):
+                if not line:
+                    break
+                output_lines.append(line)
+                if on_output:
+                    on_output(line)
+
+            p2.wait()
+            p1.wait()
+
+            if p2.returncode != 0 or p1.returncode != 0:
+                if temp_file:
+                    self._remove_temp(actual_dest)
+                return OperationResult(
+                    success=False,
+                    returncode=p2.returncode or p1.returncode or -1,
+                    stdout="".join(output_lines),
+                    stderr="gunzip o dd fallaron",
+                    command="gunzip -c | dd",
+                )
+
+            if temp_file:
+                try:
+                    os.replace(actual_dest, destination)
+                except OSError as exc:
+                    self._remove_temp(actual_dest)
+                    return OperationResult(
+                        success=False,
+                        returncode=-1,
+                        stdout="".join(output_lines),
+                        stderr=f"No se pudo renombrar el archivo temporal: {exc}",
+                        command="gunzip -c | dd",
+                    )
+
+            sync_result = subprocess.run(["sync"], capture_output=True, text=True)
+            if sync_result.returncode != 0:
+                return OperationResult(
+                    success=False,
+                    returncode=sync_result.returncode,
+                    stdout="".join(output_lines),
+                    stderr=sync_result.stderr or "sync falló",
+                    command="gunzip -c | dd && sync",
+                )
+            return OperationResult(
+                success=True,
+                returncode=0,
+                stdout="".join(output_lines),
+                stderr="",
+                command="gunzip -c | dd",
+            )
+        except Exception as exc:  # noqa: BLE001 — no dejar el hilo bloqueado
+            if temp_file:
+                self._remove_temp(actual_dest)
+            return OperationResult(
+                success=False,
+                returncode=-1,
+                stdout="",
+                stderr=str(exc),
+                command="gunzip -c | dd",
+            )
+
+    def restore_image(
+        self,
+        image_path: str,
+        destination: str,
+        block_size: str = "4M",
+        progress_mode: str = "dd",
+        decompress: bool = False,
+        temp_file: bool = False,
+        on_output: Optional[Callable[[str], None]] = None,
+    ) -> OperationResult:
+        """Restaura image_path a destination (disco o partición).
+
+        decompress:
+          - Si True, descomprime la imagen con gunzip antes de restaurar
+            (para archivos .img.gz / .iso.gz creados con compresion).
+        temp_file:
+          - Si True, escribe primero en <destination>.tmp y solo renombra
+            al destino final si la operación tiene éxito.
+        """
+        if decompress:
+            return self._run_dd_decompress(
+                image_path, destination, block_size, progress_mode, temp_file, on_output
+            )
         return self._run_dd(image_path, destination, block_size, progress_mode, temp_file, on_output)
 
     def repair_partition(
