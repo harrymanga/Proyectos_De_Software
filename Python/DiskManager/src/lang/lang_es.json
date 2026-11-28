@@ -16,6 +16,7 @@
   "actions.progress": "Progreso",
   "actions.temp_file": "Usar archivo temporal",
   "actions.compress": "Comprimir con gzip",
+  "actions.decompress": "Descomprimir con gzip",
   "messages.confirm_title": "Confirmar operación de escritura",
   "messages.confirm_destructive": "¿Está seguro? Esta operación sobrescribirá {destination} y todos sus datos se perderán irreversiblemente.",
   "progress.none": "Ninguno",
