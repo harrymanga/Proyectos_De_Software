@@ -233,7 +233,7 @@ class MainWindow(QMainWindow):
             include_dest=True,
             include_image=False,
             include_bs=True,
-            include_temp_file=True,
+            include_pv=True,
         )
         self.stack.addWidget(self.page_clone)
 
@@ -245,7 +245,7 @@ class MainWindow(QMainWindow):
             include_dest=False,
             include_image=True,
             include_bs=True,
-            include_temp_file=True,
+            include_pv=True,
             include_compress=True,
         )
         self.stack.addWidget(self.page_create)
@@ -319,7 +319,7 @@ class MainWindow(QMainWindow):
         include_dest: bool,
         include_image: bool,
         include_bs: bool,
-        include_pv: bool,
+        include_pv: bool = False,
         include_temp_file: bool = False,
         include_compress: bool = False,
         include_decompress: bool = False,
