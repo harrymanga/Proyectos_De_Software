@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.core.factorio_validator import FactorioValidator
+from src.core.factorio_group.factorio_mod_validator import FactorioValidator
 
 
 def test_validate_metadata_valid() -> None:

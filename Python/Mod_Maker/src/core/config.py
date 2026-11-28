@@ -13,7 +13,6 @@ import toml
 logger = __import__("src.core.logger", fromlist=["get_logger"]).get_logger(__name__)
 
 CONFIG_FILE = Path.home() / ".mod_maker" / "config.toml"
-CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -74,7 +73,7 @@ class ConfigManager:
                 with self.config_file.open("r", encoding="utf-8") as f:
                     file_config = toml.load(f)
                 self._merge(self._config, file_config)
-                logger.info("Configuración cargada desde %s", self.config_file)
+                logger.info("Archivo de configuración creado en %s", self.config_file)
             except Exception as exc:  # pragma: no cover - defensivo
                 logger.warning("No se pudo cargar la configuración: %s", exc)
         else:
@@ -95,6 +94,7 @@ class ConfigManager:
 
     def _save(self) -> None:
         try:
+            self.config_file.parent.mkdir(parents=True, exist_ok=True)
             with self.config_file.open("w", encoding="utf-8") as f:
                 toml.dump(self._config, f)
         except Exception as exc:  # pragma: no cover - defensivo

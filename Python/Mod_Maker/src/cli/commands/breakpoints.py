@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from src.cli.helpers import print_error, print_ok
+from src.cli.helpers import print_error, print_info, print_ok
 
 
 def cmd_breakpoints_add(args: argparse.Namespace, plugin) -> int:

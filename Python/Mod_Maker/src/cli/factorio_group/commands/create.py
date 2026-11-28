@@ -10,7 +10,7 @@ import argparse
 import re
 from pathlib import Path
 
-from src.cli.helpers import print_error, print_info, print_ok
+from src.cli.helpers import print_error, print_ok
 
 MOD_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9-]*[a-z0-9]$|^[a-z0-9]$")
 

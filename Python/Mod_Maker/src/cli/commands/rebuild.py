@@ -8,7 +8,7 @@ from pathlib import Path
 from src.cli.helpers import print_error, print_ok
 
 
-def cmd_rebuild(args: argparse.Namespace) -> int:
+def cmd_rebuild(args: argparse.Namespace, plugin) -> int:
     """Reconstruir un mod desde una carpeta."""
     folder = Path(args.folder)
     if not folder.is_dir():

@@ -16,7 +16,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from src.core.factorio_mod import FactorioMod
+from src.core.factorio_group.factorio_mod import FactorioMod
 from src.core.mod_packager import build_mod_zip
 
 logger = __import__("src.core.logger", fromlist=["get_logger"]).get_logger(__name__)

@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QListWidget, QPlainTextEdit
 
-from src.core.lua_api import get_event_matches, get_prefix_matches, get_type_matches
+from src.core.factorio_group.lua_api import get_event_matches, get_prefix_matches, get_type_matches
 
 
 class LuaCompleter:

@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.core.factorio_mod import FactorioMod, ModMetadata, PrototypeItem, PrototypeTechnology
-from src.core.prototype_generator import PrototypeGenerator
+from src.core.factorio_group.factorio_mod import (
+    FactorioMod,
+    ModMetadata,
+    PrototypeItem,
+    PrototypeTechnology,
+)
+from src.core.factorio_group.prototype_generator import PrototypeGenerator
 
 
 def test_mod_metadata_to_dict() -> None:

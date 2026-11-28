@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from src.cli.helpers import print_error, print_info, print_ok
+from src.cli.helpers import print_error, print_ok
 
 
 def cmd_extract(args: argparse.Namespace, plugin) -> int:

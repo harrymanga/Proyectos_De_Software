@@ -3,7 +3,7 @@
 Factorio distribuye mods como archivos .zip que contienen al menos un archivo
 info.json con metadatos y opcionalmente data.lua, data-updates.lua, etc.
 
-Este plugin implementa la interfaz GamePlugin para el juego Factorio,
+Este plugin implementa la interfaz BasePlugin para el juego Factorio,
 incluyendo detección de instalación por SO, extracción segura, reconstrucción,
 validación de metadatos, instalación/desinstalación con copia de seguridad,
 y detección de conflictos de dependencias.
@@ -19,14 +19,15 @@ import zipfile
 from pathlib import Path
 from typing import Any, ClassVar
 
-from src.core.lua_debugger import LuaDebugAdapter
+from src.core.factorio_group.lua_debugger import LuaDebugAdapter
+from src.core.factorio_group.mod_updater import ModUpdater
 from src.core.mod_packager import build_mod_zip
+from src.core.plugin_system import BasePlugin
 from src.core.security import (
     SecurityError,
     is_dangerous_extension,
     validate_extraction_target,
 )
-from src.plugins.base_plugin import GamePlugin
 
 logger = __import__("src.core.logger", fromlist=["get_logger"]).get_logger(__name__)
 
@@ -38,7 +39,7 @@ class ModAlreadyInstalledError(Exception):
     """Excepción lanzada cuando se intenta instalar un mod que ya existe."""
 
 
-class FactorioPlugin(GamePlugin):
+class FactorioPlugin(BasePlugin):
     """Plugin de soporte para Factorio."""
 
     game_id = "factorio"
@@ -102,7 +103,7 @@ class FactorioPlugin(GamePlugin):
             if folder.exists() and folder.is_dir():
                 logger.info("Factorio detectado en %s", folder)
                 return str(folder)
-        logger.warning(
+        logger.debug(
             "No se detectó la carpeta de mods de Factorio automáticamente en %s",
             system,
         )
@@ -510,29 +511,6 @@ class FactorioPlugin(GamePlugin):
         shutil.copy2(mod_path, dest)
         logger.info("Mod instalado: %s -> %s", mod_path, dest)
 
-    def uninstall_mod(self, mod_name: str, keep_backup: bool = False) -> None:
-        """Desinstala un mod de la carpeta de mods de Factorio.
-
-        Crea una copia de seguridad antes de eliminar solo si keep_backup es True.
-        Valida que mod_name sea solo un nombre de archivo (sin rutas)
-        para prevenir escritura fuera de la carpeta de mods (norma §25).
-        """
-        mod_name = Path(mod_name).name
-        if "/" in mod_name or "\\" in mod_name:
-            raise SecurityError(
-                f"Nombre de mod inválido (no se permiten rutas): {mod_name}"
-            )
-        mods_folder = self._mods_folder()
-        target = mods_folder / mod_name
-        if not target.exists():
-            raise SecurityError(f"El mod no está instalado: {mod_name}")
-
-        if keep_backup:
-            self._backup_file(target)
-        target.unlink()
-        logger.info("Mod desinstalado: %s", target)
-
-
     def list_installed_mods(self) -> list[Path]:
         """Lista los mods instalados en la carpeta de mods de Factorio.
 
@@ -544,9 +522,7 @@ class FactorioPlugin(GamePlugin):
             return []
         result: list[Path] = []
         for p in sorted(mods_folder.iterdir()):
-            if p.is_file() and p.suffix.lower() in self.supported_extensions:
-                result.append(p)
-            elif p.is_dir() and (p / INFO_JSON).exists():
+            if p.is_file() and p.suffix.lower() in self.supported_extensions or p.is_dir() and (p / INFO_JSON).exists():
                 result.append(p)
         return result
 
@@ -575,7 +551,64 @@ class FactorioPlugin(GamePlugin):
         else:
             target.unlink()
         logger.info("Mod desinstalado: %s", target)
-    # ========================================================================
+
+    def update_mod(self, mod_name: str, current_version: str, keep_backup: bool = False) -> None:
+        """Actualiza un mod desde el portal de Factorio."""
+        mods_folder = self._mods_folder()
+        mods_folder.mkdir(parents=True, exist_ok=True)
+
+        target_path = mods_folder / mod_name
+        if not target_path.exists():
+            raise SecurityError(f"El mod no está instalado: {mod_name}")
+
+        metadata = self.get_metadata(target_path)
+        if metadata is None:
+            raise SecurityError(f"No se pudieron leer los metadatos de: {mod_name}")
+
+        updater = ModUpdater()
+        update_info = updater.check_for_update(metadata.get("name", mod_name), current_version)
+
+        if update_info is None or not update_info.has_update:
+            raise SecurityError(f"No hay actualización disponible para: {mod_name}")
+
+        # Descargar el nuevo mod a una ubicación temporal
+        import tempfile
+
+        temp_dir = Path(tempfile.mkdtemp())
+        try:
+            new_zip_path = temp_dir / f"{metadata.get('name', mod_name)}.zip"
+            updater.download_mod(
+                update_info.download_url,
+                new_zip_path,
+                expected_sha1=update_info.sha1,
+            )
+
+            # Copiar el nuevo mod a la carpeta de mods
+            dest_path = mods_folder / new_zip_path.name
+            if dest_path.exists() and keep_backup:
+                self._backup_file(dest_path)
+
+            shutil.copy2(new_zip_path, dest_path)
+            logger.info("Mod actualizado: %s -> %s", mod_name, dest_path)
+
+        finally:
+            # Limpiar directorio temporal
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+    def rename_mod(self, old_name: str, new_name: str) -> None:
+        """Renombra un mod instalado en la carpeta de mods."""
+        mods_folder = self._mods_folder()
+
+        old_path = mods_folder / old_name
+        if not old_path.exists():
+            raise SecurityError(f"El mod no está instalado: {old_name}")
+
+        new_path = mods_folder / new_name
+        if new_path.exists():
+            raise SecurityError(f"Ya existe un mod con el nombre: {new_name}")
+
+        old_path.rename(new_path)
+        logger.info("Mod renombrado: %s -> %s", old_name, new_name)
     # Métodos de delegación de depuración (Debug Adapter)
     # ========================================================================
 

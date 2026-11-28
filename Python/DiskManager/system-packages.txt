@@ -1,0 +1,28 @@
+# Paquetes del sistema necesarios para DiskManager.
+# Se instalan automáticamente por run.sh según el gestor de paquetes detectado.
+
+# Arch / Manjaro
+
+# fdisk, lsblk
+util-linux
+
+# dd
+coreutils
+
+# ntfsfix
+ntfs-3g
+
+# barra de progreso para clonación
+pv
+
+# Debian / Ubuntu
+# util-linux
+# coreutils
+# ntfs-3g
+# pv
+
+# Fedora
+# util-linux
+# coreutils
+# ntfs-3g
+# pv

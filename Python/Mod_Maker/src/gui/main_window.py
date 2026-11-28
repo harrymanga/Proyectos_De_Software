@@ -5,8 +5,10 @@ Interfaz tipo IDE (VS Code):
 - Panel derecho: pestañas con operaciones por juego.
 - Los diálogos modales se evitan; todo se gestiona dentro de la ventana.
 
-Norma §58: temas claro/oscuro explícitos, hilos para I/O, QSettings,
-log + statusbar, menús base.
+La ventana es universal: no importa ningún juego específico. El menú de juegos
+y las pestañas de operaciones se construyen dinámicamente desde el
+PluginSystem, por lo que soporta Factorio, Minindustry o cualquier otro juego
+con plugin registrado.
 """
 
 from __future__ import annotations
@@ -15,10 +17,9 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QAction, QPixmap
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
-    QInputDialog,
     QMainWindow,
     QMessageBox,
     QSplitter,
@@ -28,23 +29,41 @@ from PySide6.QtWidgets import (
 )
 
 from src.core.config import ConfigManager, clear_pycache
-from src.core.factorio_mod import FactorioMod, ModMetadata
+from src.core.factorio_group.factorio_mod import FactorioMod, ModMetadata
 from src.core.i18n import i18n, translate
 from src.core.logger import get_logger
 from src.core.plugin_system import PluginSystem
-from src.gui.dialogs import (
-    CreateModDialog,
-    ExportModDialog,
-    NewItemDialog,
-    SpriteSheetDialog,
-    TweaksDialog,
+from src.gui.dialogs.create_mod_dialog import CreateModDialog
+from src.gui.dialogs.export_mod_dialog import ExportModDialog
+from src.gui.dialogs.new_item_dialog import NewItemDialog
+from src.gui.dialogs.sprite_sheet_dialog import SpriteSheetDialog
+from src.gui.dialogs.tweaks_dialog import TweaksDialog
+from src.gui.factorio_group.dialogs.factorio_settings_dialog import (
+    FactorioSettingsDialog,
+)
+from src.gui.factorio_group.widgets.mod_operations_panel import (
+    ModOperationsPanel as FactorioModOperationsPanel,
 )
 from src.gui.widgets.edit_mod_tab import EditModTab
 from src.gui.widgets.mod_operations_panel import ModOperationsPanel
 from src.gui.widgets.mods_explorer_panel import ModsExplorerPanel
-from src.plugins.factorio_group.factorio_plugin import FactorioPlugin
 
 logger = get_logger(__name__)
+
+GAME_OP_PANELS: dict[str, type[ModOperationsPanel]] = {
+    "factorio": FactorioModOperationsPanel,
+}
+
+# Mapeo de nombres de operación interna a claves de traducción de título de pestaña.
+OP_TITLE_KEYS: dict[str, str] = {
+    "create": "menu.mods.create",
+    "extract": "dialog.extract_mod.title",
+    "rebuild": "dialog.rebuild_mod.build",
+    "install": "dialog.mod.install",
+    "uninstall": "dialog.mod.uninstall",
+    "update": "dialog.mod.update",
+    "debug": "menu.mods.lua_editor",
+}
 
 
 class WorkerThread(QThread):
@@ -81,14 +100,16 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.config = ConfigManager()
         self.plugin_system = PluginSystem()
-        self.factorio_plugin: FactorioPlugin | None = (
-            self.plugin_system.get_plugin("factorio")
-        )
-        self.current_mod: FactorioMod | None = None
         self.current_mod_dir: Path | None = None
         self.mod_name: str = "MyMod"
-        self._edit_tabs: dict[str, int] = {}  # ruta_mod -> índice de pestaña
-        self._game_tabs: dict[str, int] = {}  # game_id -> índice de pestaña
+        self._game_tabs: dict[str, int] = {}  # clave "game_id:operacion" -> índice
+
+        # Limpiar caché al iniciar la aplicación
+        clear_pycache()
+
+        # Cargar idioma guardado en configuración
+        saved_lang = self.config.get("app", "language", "es")
+        i18n.set_language(saved_lang)
 
         self.setWindowTitle(translate("app.title"))
         self.resize(
@@ -100,7 +121,6 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(translate("status.ready"))
 
     def _setup_ui(self) -> None:
-        # Splitter principal: explorador izquierda, pestañas derecha
         splitter = self._create_splitter()
         self.setCentralWidget(splitter)
 
@@ -165,6 +185,13 @@ class MainWindow(QMainWindow):
         account_action.triggered.connect(self._show_factorio_account_dialog)
         settings_menu.addAction(account_action)
 
+        # Configuración de Factorio
+        factorio_settings_action = QAction(
+            translate("dialog.factorio_settings.title"), self
+        )
+        factorio_settings_action.triggered.connect(self._show_factorio_settings)
+        settings_menu.addAction(factorio_settings_action)
+
         # Ayuda
         help_menu = menu_bar.addMenu(translate("menu.help"))
         about_action = QAction(translate("menu.help.about"), self)
@@ -198,42 +225,12 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self,
             translate("app.title"),
-            "El idioma se ha cambiado. Reinicie la aplicación para aplicar todos los textos.",
+            translate("app.language_changed"),
         )
 
     def _set_theme(self, theme: str) -> None:
         self.config.set("app", "theme", theme)
         self._apply_theme()
-
-    def _show_factorio_account_dialog(self) -> None:
-        """Muestra el diálogo para configurar la cuenta de Factorio."""
-        username = self.config.get_factorio_username()
-        token = self.config.get_factorio_token()
-
-        username_text, ok1 = QInputDialog.getText(
-            self,
-            translate("dialog.account.title"),
-            translate("dialog.account.username"),
-            text=username,
-        )
-        if not ok1:
-            return
-        token_text, ok2 = QInputDialog.getText(
-            self,
-            translate("dialog.account.title"),
-            translate("dialog.account.token"),
-            text=token,
-        )
-        if not ok2:
-            return
-
-        self.config.set("factorio_account", "username", username_text)
-        self.config.set("factorio_account", "token", token_text)
-        QMessageBox.information(
-            self,
-            translate("dialog.account.title"),
-            translate("dialog.account.save"),
-        )
 
     def _require_factorio_plugin(self) -> bool:
         if self.factorio_plugin is None:
@@ -257,8 +254,9 @@ class MainWindow(QMainWindow):
             return
 
         # Crear la pestaña de gestión de mods de Factorio
-        self.ops_panel = ModOperationsPanel(
-            self.factorio_plugin, self.plugin_system, self
+        self.ops_panel = FactorioModOperationsPanel(
+            self.plugin_system,
+            self,
         )
         self.ops_panel.mod_created.connect(self._on_mod_created)
         self.ops_panel.mod_extracted.connect(self._on_mod_extracted)
@@ -400,12 +398,20 @@ class MainWindow(QMainWindow):
             translate("about.text"),
         )
 
+    def _show_factorio_settings(self) -> None:
+        """Abre el diálogo de configuración de Factorio."""
+        if not self._require_factorio_plugin():
+            return
+        dialog = FactorioSettingsDialog(self)
+        dialog.exec()
+
     def _on_mod_created(self, name: str) -> None:
         self.status_bar.showMessage(f"Mod creado: {name}")
         self.explorer_panel.refresh_mods()
 
     def _on_mod_extracted(self, dest: str) -> None:
         self.status_bar.showMessage(f"Mod extraído: {dest}")
+        self.explorer_panel.refresh_mods()
 
     def _on_mod_rebuilt(self, output: str) -> None:
         self.status_bar.showMessage(f"Mod reconstruido: {output}")

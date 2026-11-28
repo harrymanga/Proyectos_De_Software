@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.core.factorio_mod import ModMetadata
+from src.core.factorio_group.factorio_mod import ModMetadata
 
 
 def test_mod_metadata_to_dict() -> None:

@@ -22,36 +22,53 @@ class I18nManager:
 
     def __init__(self, lang_dir: Path | None = None, language: str = DEFAULT_LANGUAGE) -> None:
         self.lang_dir = lang_dir or LANG_DIR
-        self.language = language
-        self._translations: dict[str, dict] = {}
+        self._translations: dict[str, dict[str, str]] = {}
+        self.language = DEFAULT_LANGUAGE
         self._load_all()
         self._set_language(language)
 
     def _load_all(self) -> None:
-        """Carga todos los archivos lang_xx.json disponibles."""
-        if not self.lang_dir.exists():
-            logger.warning("Directorio de idiomas no encontrado: %s", self.lang_dir)
-            return
+        """Carga todos los archivos lang_xx.json disponibles.
+
+        Primero carga los archivos raíz, luego los de subdirectorios
+        específicos de juego (ej. factorio_group/lang_es.json).
+        Los archivos raíz tienen prioridad sobre los específicos.
+        """
+        # 1. Cargar archivos raíz en lang_dir
         for lang_file in sorted(self.lang_dir.glob("lang_*.json")):
-            code = lang_file.stem[len("lang_") :]
+            lang_code = lang_file.stem[len("lang_"):]
             try:
                 with lang_file.open("r", encoding="utf-8") as f:
-                    self._translations[code] = json.load(f)
-                logger.debug("Idioma cargado: %s (%s)", code, lang_file.name)
-            except Exception as exc:  # pragma: no cover - defensivo
-                logger.error("No se pudo cargar el idioma %s: %s", code, exc)
+                    self._translations[lang_code] = json.load(f)
+            except Exception as exc:
+                logger.error("No se pudo cargar el idioma %s: %s", lang_code, exc)
+
+        # 2. Cargar archivos específicos de grupos de juegos
+        #    (ej. factorio_group/lang_es.json)
+        #    Solo agregar claves que no existan ya (los archivos raíz tienen prioridad)
+        for lang_dir in sorted(self.lang_dir.iterdir()):
+            if not lang_dir.is_dir():
+                continue
+            for lang_file in sorted(lang_dir.glob("lang_*.json")):
+                lang_code = lang_file.stem[len("lang_"):]
+                try:
+                    with lang_file.open("r", encoding="utf-8") as f:
+                        game_translations = json.load(f)
+                    # Agregar solo claves que no existan ya
+                    if lang_code not in self._translations:
+                        self._translations[lang_code] = {}
+                    for key, value in game_translations.items():
+                        if key not in self._translations[lang_code]:
+                            self._translations[lang_code][key] = value
+                except Exception as exc:
+                    logger.error("No se pudo cargar el idioma %s: %s", lang_code, exc)
 
     def _set_language(self, language: str) -> None:
         if language not in self._translations:
-            logger.warning(
-                "Idioma '%s' no disponible, usando fallback '%s'", language, DEFAULT_LANGUAGE
-            )
-            language = DEFAULT_LANGUAGE
+            language = FALLBACK_LANGUAGE
         if language not in self._translations:
-            logger.error("No hay traducciones cargadas; el idioma por defecto tampoco existe")
-            self.language = "en"
-        else:
-            self.language = language
+            language = DEFAULT_LANGUAGE
+        self.language = language
 
     def set_language(self, language: str) -> None:
         """Cambia el idioma activo."""
@@ -67,10 +84,7 @@ class I18nManager:
         if text is None:
             text = self._lookup(key, FALLBACK_LANGUAGE)
         if text is None:
-            text = self._lookup(key, DEFAULT_LANGUAGE)
-        if text is None:
-            logger.warning("Clave de traducción faltante: %s", key)
-            return key
+            text = key
         return text.format(**kwargs) if kwargs else text
 
     def _lookup(self, key: str, language: str) -> str | None:
@@ -78,15 +92,21 @@ class I18nManager:
         return translations.get(key)
 
     def validate_keys(self) -> list[str]:
-        """Devuelve claves que faltan en algún idioma (huérfanas o incompletas)."""
-        if not self._translations:
-            return []
-        reference = self._translations.get(DEFAULT_LANGUAGE, {})
+        """Devuelve claves que faltan en algún idioma (huérfanas o incompletas).
+
+        Itera la unión de claves de todos los idiomas cargados y reporta,
+        para cada idioma, las claves que no están definidas en él.
+        """
         missing: list[str] = []
-        for key in reference:
-            for lang, translations in self._translations.items():
+        all_keys: set[str] = set()
+        for translations in self._translations.values():
+            all_keys.update(translations.keys())
+
+        for lang_code in sorted(self._translations.keys()):
+            translations = self._translations[lang_code]
+            for key in sorted(all_keys):
                 if key not in translations:
-                    missing.append(f"{lang}:{key}")
+                    missing.append(f"{lang_code}:{key}")
         return missing
 
 

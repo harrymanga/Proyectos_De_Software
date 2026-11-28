@@ -30,6 +30,11 @@ RE146_WEB_BASE = "https://re146.dev/factorio/mods/en"
 USER_AGENT = "Mod_Maker/1.0 (https://github.com/handerson/Mod_Maker)"
 
 
+def version_key(v: str) -> tuple[int, ...]:
+    """Convierte una versión semántica en tupla comparable para ordenamiento."""
+    parts = str(v).split(".")
+    return tuple(int(p) if p.isdigit() else 0 for p in parts)
+
 class ModUpdateError(Exception):
     """Error al verificar o descargar actualizaciones de mods."""
 
@@ -58,18 +63,13 @@ class ModUpdateInfo:
         self.changelog = changelog
         self.sha1 = sha1
         self.requires_auth = requires_auth
-        self.has_update = latest_version != current_version
+        self.has_update = version_key(latest_version) > version_key(current_version)
 
 
 class ModUpdater:
     """Comprueba y descarga actualizaciones de mods desde el portal de Factorio."""
 
     def __init__(self, username: str | None = None, token: str | None = None) -> None:
-        self.username = username
-        self.token = token
-
-    def set_credentials(self, username: str, token: str) -> None:
-        """Establece credenciales para descargar mods autenticados."""
         self.username = username
         self.token = token
 
@@ -144,11 +144,7 @@ class ModUpdater:
             return None
 
         # Ordenar releases por versión semántica descendente para obtener la más reciente
-        def version_key(v: str) -> tuple:
-            parts = str(v).split(".")
-            return tuple(int(p) if p.isdigit() else 0 for p in parts)
-
-        latest = sorted(releases, key=lambda r: version_key(r.get("version", "0.0.0")), reverse=True)[0]
+        latest = max(releases, key=lambda r: version_key(r.get("version", "0.0.0")))
         latest_version = latest.get("version", "0.0.0")
         sha1 = latest.get("sha1")
 
@@ -160,7 +156,7 @@ class ModUpdater:
                 download_url = full_url
                 requires_auth = True
             else:
-                # Sin credenciales, usar directamente la URL de re146.dev como fallback
+                # Sin credenciales, no usar URL de Factorio (requiere auth)
                 download_url = None
                 requires_auth = True
 
@@ -253,14 +249,9 @@ class ModUpdater:
         # Mostrar el link de descarga al usuario
         logger.info(f"Link de descarga: {download_url}")
 
-        # Descargar e instalar
-        try:
-            self._download_and_install(
-                mod_name, current_version, download_url, mods_folder, keep_backup, update_info
-            )
-        except ModUpdateError as exc:
-            raise
-
+        self._download_and_install(
+            mod_name, current_version, download_url, mods_folder, keep_backup, update_info
+        )
         return update_info
 
     def _download_and_install(

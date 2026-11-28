@@ -28,9 +28,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.core.factorio_group.tweak_generator import TweakGenerator
 from src.core.i18n import translate
 from src.core.logger import get_logger
-from src.core.tweak_generator import TweakGenerator
 
 logger = get_logger(__name__)
 

@@ -9,7 +9,7 @@ Herramienta multiplataforma para crear, editar y gestionar mods de videojuegos. 
 - Reconstruir (reempaquetar) mods extraídos y modificados.
 - Gestor de mods por juego: listar, instalar, desinstalar mods.
 - **Depuración de mods (Debug Adapter):** iniciar, pausar, reanudar y detener sesiones de depuración Lua; gestionar variables y breakpoints; ver salida de consola.
-- **Interfaz de línea de comandos (CLI):** operaciones por terminal con `mod-maker-<juego> <comando> [opciones]`, menú interactivo cuando no se especifica comando.
+- **Interfaz de línea de comandos (CLI):** operaciones por terminal con `mod-maker <juego> <comando> [opciones]`, menú interactivo cuando no se especifica comando.
 - Sistema de plugins para agregar soporte a otros juegos (Unity, Unreal, Source, PAK genérico, etc.).
 - Interfaz gráfica con temas claro y oscuro explícitos.
 - Internacionalización: español e inglés (idiomas adicionales mediante archivos JSON).

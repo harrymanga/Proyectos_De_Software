@@ -1,0 +1,1 @@
+"""Lógica de negocio de DiskManager (sin dependencia de GUI)."""

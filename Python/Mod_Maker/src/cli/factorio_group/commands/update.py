@@ -12,8 +12,8 @@ from pathlib import Path
 
 import questionary
 
-from src.cli.helpers import print_error, print_ok, print_info, print_warning
-from src.core.mod_updater import ModUpdater
+from src.cli.helpers import print_error, print_info, print_ok
+from src.core.factorio_group.mod_updater import ModUpdater
 
 
 def _ensure_mods_folder_factorio(plugin) -> str | None:
@@ -112,6 +112,19 @@ def cmd_update(args: argparse.Namespace, plugin_system, game_id: str) -> int:
         print_info(f"No se pudo verificar actualizaciones para '{mod_name}'.")
         return 1
 
+    # Si el mod requiere autenticación y no hay credenciales, ofrecer re146.dev
+    if update_info.requires_auth and not (updater.username and updater.token):
+        print_info(
+            f"'{mod_name}' requiere autenticación de Factorio para consultar el portal."
+        )
+        print_info(
+            f"Versión actual: v{current_version}. Última conocida: v{update_info.latest_version}."
+        )
+        print_info(
+            "Puedes descargar la actualización desde https://re146.dev/factorio/mods/en"
+        )
+        return 1
+
     if not update_info.has_update:
         print_info(f"'{mod_name}' ya está actualizado (v{current_version}).")
         return 0
@@ -119,13 +132,6 @@ def cmd_update(args: argparse.Namespace, plugin_system, game_id: str) -> int:
     print_info(f"Actualización disponible: v{current_version} → v{update_info.latest_version}")
     if update_info.changelog:
         print_info(f"Cambios: {update_info.changelog[:200]}...")
-
-    if update_info.requires_auth and not (updater.username and updater.token):
-        print_error(
-            f"Se requieren credenciales de Factorio para actualizar '{mod_name}'. "
-            "Configure usuario y token en Configuración > Cuenta de Factorio."
-        )
-        return 1
 
     import questionary as q
     confirm = q.confirm(

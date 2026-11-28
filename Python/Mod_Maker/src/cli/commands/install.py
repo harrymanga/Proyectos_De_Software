@@ -6,7 +6,7 @@ import argparse
 import shutil
 from pathlib import Path
 
-from src.cli.helpers import print_error, print_ok
+from src.cli.helpers import print_error, print_info, print_ok, print_warning
 
 
 def cmd_install(args: argparse.Namespace, plugin) -> int:

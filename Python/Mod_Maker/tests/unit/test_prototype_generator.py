@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.core.prototype_generator import PrototypeGenerator
+from src.core.factorio_group.prototype_generator import PrototypeGenerator
 
 
 def test_generator_initial_state() -> None:

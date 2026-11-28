@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.core.lua_debugger import LuaDebugAdapter
+from src.core.factorio_group.lua_debugger import LuaDebugAdapter
 
 
 @pytest.fixture

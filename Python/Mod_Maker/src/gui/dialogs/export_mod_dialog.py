@@ -22,9 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.core.factorio_mod import FactorioMod
+from src.core.factorio_group.factorio_mod import FactorioMod
 from src.core.i18n import translate
 from src.core.logger import get_logger
+from src.plugins.factorio_group.factorio_export import FactorioExporter
 
 logger = get_logger(__name__)
 
@@ -128,7 +129,6 @@ class ExportModDialog(QWidget):
         try:
             if self.mod_dir:
                 # Exportar desde directorio existente
-                from src.core.factorio_export import FactorioExporter
                 from src.core.factorio_mod import ModMetadata
 
                 meta = self.mod.metadata if self.mod else ModMetadata(

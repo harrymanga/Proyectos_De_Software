@@ -195,7 +195,7 @@ def _handle_update_factorio(plugin, plugin_system, game_id: str) -> int:
     # Remover sufijo de versión si el nombre del mod incluye _X.Y.Z al final
     mod_api_name = re.sub(r'_\d+\.\d+\.\d+$', '', mod_api_name)
 
-    from src.core.mod_updater import ModUpdater, ModUpdateError
+    from src.core.factorio_group.mod_updater import ModUpdateError, ModUpdater
 
     updater = ModUpdater()
 
@@ -211,7 +211,7 @@ def _handle_update_factorio(plugin, plugin_system, game_id: str) -> int:
             print_error(f"Error consultando actualizaciones: {exc}")
             return 1
     else:
-        # No tenemos credenciales, preguntar al usuario
+        # No tenemos credenciales
         print_info(
             "No se han configurado credenciales de Factorio. "
             "La API oficial puede requerir autenticación."
@@ -259,7 +259,7 @@ def _handle_update_factorio(plugin, plugin_system, game_id: str) -> int:
 
     if update_info.requires_auth and not (updater_username and updater_token):
         print_error(
-            f"Este mod requiere autenticación de Factorio. "
+            "Este mod requiere autenticación de Factorio. "
             "Configure credenciales o use re146.dev como alternativa."
         )
         use_re146 = questionary.confirm(
@@ -285,7 +285,6 @@ def _handle_update_factorio(plugin, plugin_system, game_id: str) -> int:
         ).ask()
         if keep_backup is None:
             keep_backup = False
-        # Pasar update_info para evitar consultar el portal nuevamente con nombre de archivo
         updater.update_mod(mod_name, current_version, Path(mods_folder), keep_backup=keep_backup, update_info=update_info)
         print_ok(f"Mod '{mod_name}' actualizado a v{update_info.latest_version}.")
     except ModUpdateError as exc:

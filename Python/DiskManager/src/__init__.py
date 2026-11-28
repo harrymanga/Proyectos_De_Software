@@ -1,0 +1,1 @@
+"""DiskManager - GUI interactiva para clonar discos y crear imágenes en Linux."""

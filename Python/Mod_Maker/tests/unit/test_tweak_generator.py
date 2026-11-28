@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.core.tweak_generator import TweakGenerator
+from src.core.factorio_group.tweak_generator import TweakGenerator
 
 
 def test_tweak_generator_defaults() -> None:

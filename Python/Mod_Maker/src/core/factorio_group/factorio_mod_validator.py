@@ -37,7 +37,6 @@ MOD_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]$|^[a-zA-Z0-
 class ModValidationError(Exception):
     """Excepción lanzada cuando un mod no cumple con los estándares de Factorio."""
 
-    pass
 
 
 class FactorioValidator:
@@ -97,10 +96,10 @@ class FactorioValidator:
         """Valida que un directorio de mod tenga la estructura mínima."""
         errors: list[str] = []
 
-        if not mod_path.exists():
+        if not mod_dir.exists():
             return ["La carpeta del mod no existe"]
 
-        info_path = mod_path / "info.json"
+        info_path = mod_dir / "info.json"
         if not info_path.exists():
             errors.append("Falta info.json en la carpeta del mod")
             return errors
@@ -116,8 +115,6 @@ class FactorioValidator:
     def validate_zip(self, zip_path: Path) -> list[str]:
         """Valida un archivo .zip de mod de Factorio."""
         import zipfile
-
-        errors: list[str] = []
 
         if not zipfile.is_zipfile(zip_path):
             return ["El archivo no es un ZIP válido"]

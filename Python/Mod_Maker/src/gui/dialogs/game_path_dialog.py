@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtWidgets import (
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -15,7 +16,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QVBoxLayout,
-    QWidget,
 )
 
 from src.core.logger import get_logger
@@ -23,7 +23,7 @@ from src.core.logger import get_logger
 logger = get_logger(__name__)
 
 
-class GamePathDialog(QWidget):
+class GamePathDialog(QDialog):
     """Diálogo para configurar manualmente la carpeta de mods de cualquier juego."""
 
     def __init__(
@@ -103,7 +103,7 @@ class GamePathDialog(QWidget):
             return
         self._selected_path = str(path)
         self._emit_selected()
-
+        self.accept()
     def _emit_selected(self) -> None:
         """Emite la señal de selección de ruta (para uso con contenedor padre)."""
         if hasattr(self.parent(), "on_game_path_selected"):
