@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import shlex
+import signal
 import subprocess
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -53,16 +55,22 @@ class DiskOperations:
         usuario de la GUI puede no tener permiso para enviarle señales.
         Capturamos PermissionError y ProcessLookupError para no crashear la
         GUI al pulsar Cancelar.
+
+        Con start_new_session=True, self._process.pid es el ID del grupo de
+        procesos. Usamos os.killpg() para enviar SIGTERM/SIGKILL a todo el
+        grupo (bash + dd + pv + dd hijos), evitando que queden procesos
+        huérfanos escribiendo en el disco tras cancelar.
         """
         if self._process is None:
             return
+        pgid = self._process.pid
         try:
-            self._process.terminate()
+            os.killpg(pgid, signal.SIGTERM)
             try:
                 self._process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 try:
-                    self._process.kill()
+                    os.killpg(pgid, signal.SIGKILL)
                 except (PermissionError, ProcessLookupError):
                     pass
                 try:
@@ -90,6 +98,7 @@ class DiskOperations:
             text=True,
             bufsize=1,
             shell=shell,
+            start_new_session=True,
         )
 
         output_lines: list[str] = []
