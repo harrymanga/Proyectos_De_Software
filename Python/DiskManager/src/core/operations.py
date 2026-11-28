@@ -11,7 +11,7 @@ import os
 import shlex
 import shutil
 import signal
-import threading
+import subprocess
 from dataclasses import dataclass
 from typing import Callable, Optional
 
