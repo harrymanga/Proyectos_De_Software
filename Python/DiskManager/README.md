@@ -74,6 +74,18 @@ chmod +x run.sh
 - Lanzador: `run.sh` (recomendado, crea entorno y dependencias)
 - Directo: `python3 -m src.main` (desde la raíz del proyecto, con `.venv` activado)
 
+## Archivo temporal y compresión
+
+- **Archivo temporal**: al marcar "Usar archivo temporal", la imagen se escribe primero en `<destino>.tmp` y solo se renombra al nombre final si la operación termina con éxito. Esto evita dejar archivos `.img`/`.iso` parciales o corruptos si se cancela la operación o falla el disco.
+- **Compresión**: al marcar "Comprimir con gzip", la imagen se guarda comprimida con `gzip` (archivo `.img.gz` / `.iso.gz`), reduciendo el espacio de uso en disco. La compresión solo está disponible al crear imagen.
+
+### Flujo de escritura segura
+
+1. Se escribe primero en un archivo temporal (`.tmp`).
+2. Si `dd`/`gzip` termina con éxito, se renombra al nombre final con `os.replace()` (operación atómica).
+3. Si el usuario cancela o falla la operación, el archivo temporal se elimina y no queda un destino parcial.
+
+## Punto de entrada
 ## Tests
 
 El proyecto incluye tests automatizados en `tests/`. Ejecutar con pytest desde la raíz del proyecto:

@@ -7,10 +7,28 @@ Flujo paso a paso (§YAGNI, §KISS):
 Esto evita mostrar parámetros irrelevantes y reduce errores de usuario.
 """
 
-from __future__ import annotations
-
-from pathlib import Path
-from typing import Optional
+from PyQt6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QRadioButton,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from PyQt6.QtCore import QSettings, QThread, pyqtSignal, Qt
 from PyQt6.QtGui import QAction, QColor
@@ -215,7 +233,7 @@ class MainWindow(QMainWindow):
             include_dest=True,
             include_image=False,
             include_bs=True,
-            include_pv=True,
+            include_temp_file=True,
         )
         self.stack.addWidget(self.page_clone)
 
@@ -227,7 +245,8 @@ class MainWindow(QMainWindow):
             include_dest=False,
             include_image=True,
             include_bs=True,
-            include_pv=True,
+            include_temp_file=True,
+            include_compress=True,
         )
         self.stack.addWidget(self.page_create)
 
@@ -300,6 +319,8 @@ class MainWindow(QMainWindow):
         include_image: bool,
         include_bs: bool,
         include_pv: bool,
+        include_temp_file: bool = False,
+        include_compress: bool = False,
     ) -> QWidget:
         """Construye una página de parámetros para el stacked widget."""
         page = QWidget()
@@ -389,7 +410,20 @@ class MainWindow(QMainWindow):
             grid.addWidget(cb, row, 1)
             widgets["pv_label"] = QLabel(self.i18n.t("actions.progress"))
             widgets["pv_cb"] = cb
+        if include_temp_file:
+            cb_tmp = QCheckBox(self.i18n.t("actions.temp_file"))
+            cb_tmp.setObjectName("temp_file_cb")
+            grid.addWidget(cb_tmp, row, 0)
+            widgets["temp_file_cb"] = cb_tmp
             row += 1
+
+        if include_compress:
+            cb_comp = QCheckBox(self.i18n.t("actions.compress"))
+            cb_comp.setObjectName("compress_cb")
+            grid.addWidget(cb_comp, row, 0)
+            widgets["compress_cb"] = cb_comp
+            row += 1
+
 
         layout.addLayout(grid)
         layout.addStretch()
@@ -672,6 +706,21 @@ class MainWindow(QMainWindow):
                 return "pv"
             return "dd"
         return "none"
+
+    def _temp_file(self) -> bool:
+        widgets = self._param_widgets.get(self.selected_operation, {})
+        cb = widgets.get("temp_file_cb")
+        if cb is not None:
+            return cb.isChecked()
+        return False
+
+    def _compress(self) -> bool:
+        widgets = self._param_widgets.get(self.selected_operation, {})
+        cb = widgets.get("compress_cb")
+        if cb is not None:
+            return cb.isChecked()
+        return False
+
     # ------------------------------------------------------------------ Ejecución
     def _set_busy(self, busy: bool) -> None:
         self.btn_execute.setEnabled(not busy)
@@ -712,7 +761,7 @@ class MainWindow(QMainWindow):
             )
             if confirm != QMessageBox.StandardButton.Yes:
                 return
-            self._start_operation(self.ops.clone_device, src, dst, self._block_size(), progress_mode=self._progress_mode())
+            self._start_operation(self.ops.clone_device, src, dst, self._block_size(), progress_mode=self._progress_mode(), temp_file=self._temp_file())
 
         elif op == OP_CREATE_IMAGE:
             src = self._selected_source()
@@ -725,7 +774,7 @@ class MainWindow(QMainWindow):
             if not result.safe:
                 QMessageBox.warning(self, self.i18n.t("messages.confirm_title"), result.reason)
                 return
-            self._start_operation(self.ops.create_image, src, img, self._block_size(), progress_mode=self._progress_mode())
+            self._start_operation(self.ops.create_image, src, img, self._block_size(), progress_mode=self._progress_mode(), compress=self._compress(), temp_file=self._temp_file())
 
         elif op == OP_RESTORE:
             img = self._selected_image()
@@ -746,7 +795,7 @@ class MainWindow(QMainWindow):
             )
             if confirm != QMessageBox.StandardButton.Yes:
                 return
-            self._start_operation(self.ops.restore_image, img, dst, self._block_size(), progress_mode=self._progress_mode())
+            self._start_operation(self.ops.restore_image, img, dst, self._block_size(), progress_mode=self._progress_mode(), temp_file=self._temp_file())
 
         elif op == OP_REPAIR:
             src = self._selected_source()
