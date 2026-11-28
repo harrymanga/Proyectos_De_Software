@@ -6,6 +6,7 @@ Flujo paso a paso (§YAGNI, §KISS):
 3. El usuario confirma y ejecuta.
 Esto evita mostrar parámetros irrelevantes y reduce errores de usuario.
 """
+from pathlib import Path
 
 from PyQt6.QtWidgets import (
     QApplication,
