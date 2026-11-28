@@ -60,8 +60,7 @@ class DiskOperations:
         Con start_new_session=True, self._process.pid es el ID del grupo de
         procesos. Usamos os.killpg() para enviar SIGTERM/SIGKILL a todo el
         grupo (bash + dd + pv + dd hijos), evitando que queden procesos
-        huérfanos escribiendo en el disco tras cancelar.
-        """
+        huérfanos escribiendo en el disco tras cancelar."""
         with self._lock:
             proc = self._process
             self._process = None
