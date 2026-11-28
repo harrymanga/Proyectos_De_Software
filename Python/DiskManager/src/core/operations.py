@@ -14,9 +14,8 @@ import shutil
 import signal
 import subprocess
 import threading
-from dataclasses import dataclass
-from typing import Callable, Optional
 
+from dataclasses import dataclass
 
 @dataclass
 class OperationResult:
@@ -62,12 +61,7 @@ class DiskOperations:
         Con start_new_session=True, self._process.pid es el ID del grupo de
         procesos. Usamos os.killpg() para enviar SIGTERM/SIGKILL a todo el
         grupo (bash + dd + pv + dd hijos), evitando que queden procesos
-        huérfanos escribiendo en el disco tras cancelar.
-
-        Si el usuario no tiene permiso para matar el proceso (porque corre
-        como root vía pkexec/sudo), intentamos usar pkexec/sudo para matar
-        el proceso con privilegios elevados.
-        """
+        huérfanos escribiendo en el disco tras cancelar."""
         with self._lock:
             proc = self._process
             self._process = None
@@ -77,8 +71,6 @@ class DiskOperations:
             return
 
         pgid = proc.pid
-
-        # Intentar matar el grupo de procesos directamente
         try:
             os.killpg(pgid, signal.SIGTERM)
             try:
@@ -92,17 +84,7 @@ class DiskOperations:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
-            return
-        except PermissionError:
-            pass
-        except ProcessLookupError:
-            return
-
-        # Si falló por permisos, intentar con pkexec/sudo
-        try:
-            kill_cmd = self._priv_cmd + ["kill", "-9", str(pgid)]
-            subprocess.run(kill_cmd, capture_output=True, text=True, timeout=5)
-        except (PermissionError, ProcessLookupError, subprocess.TimeoutExpired):
+        except (PermissionError, ProcessLookupError):
             pass
 
     def _run(
@@ -267,6 +249,8 @@ class DiskOperations:
         Ejecuta dd con privilegios para poder leer/escribir dispositivos de
         bloque que requieren root.
         """
+        import shlex
+
         actual_dest = f"{destination}.tmp" if temp_file else destination
 
         cmd_str = (
@@ -293,8 +277,8 @@ class DiskOperations:
                     command=dd_result.command,
                 )
 
-        sync_result = subprocess.run(["sync"], capture_output=True, text=True)
-        if sync_result.returncode != 0:
+        sync_result = self._run_privileged(["sync"])
+        if not sync_result.success:
             return OperationResult(
                 success=False,
                 returncode=sync_result.returncode,
@@ -302,13 +286,6 @@ class DiskOperations:
                 stderr=sync_result.stderr or "sync falló",
                 command=dd_result.command + " && sync",
             )
-        return OperationResult(
-            success=True,
-            returncode=0,
-            stdout=dd_result.stdout,
-            stderr="",
-            command=dd_result.command,
-        )
 
     def _run_dd_compress(
         self,
@@ -405,6 +382,44 @@ class DiskOperations:
                 command="dd | gzip -c",
             )
 
+    def clone_device(
+        self,
+        source: str,
+        destination: str,
+        block_size: str = "4M",
+        progress_mode: str = "dd",
+        temp_file: bool = False,
+        on_output: Optional[Callable[[str], None]] = None,
+    ) -> OperationResult:
+        """Clona source (disco o partición) a destination usando dd."""
+        return self._run_dd(source, destination, block_size, progress_mode, temp_file, on_output)
+
+    def create_image(
+        self,
+        source: str,
+        image_path: str,
+        block_size: str = "4M",
+        progress_mode: str = "dd",
+        compress: bool = False,
+        temp_file: bool = False,
+        on_output: Optional[Callable[[str], None]] = None,
+    ) -> OperationResult:
+        """Crea una imagen (.img/.iso) de source en image_path.
+
+        compress:
+          - Si True, comprime la imagen con gzip (.img.gz / .iso.gz).
+        temp_file:
+          - Si True, escribe primero en <image_path>.tmp y solo renombra
+            al destino final si la operación tiene éxito.
+        """
+        if compress:
+            return self._run_dd_compress(
+                source, image_path, block_size, progress_mode, temp_file, on_output
+            )
+        return self._run_dd(
+            source, image_path, block_size, progress_mode, temp_file, on_output
+        )
+
     def _run_dd_decompress(
         self,
         image_path: str,
@@ -416,7 +431,7 @@ class DiskOperations:
     ) -> OperationResult:
         """Descomprime una imagen .gz y la restaura a destination.
 
-        Ejecuta gunzip -c pipeado a dd sin shell, evitando inyección de
+        Ejecuta gunzip -c pipeado a dd sin shell, evitando inyeccion de
         comandos (CAND-01).
         """
         actual_dest = f"{destination}.tmp" if temp_file else destination
@@ -500,44 +515,6 @@ class DiskOperations:
                 command="gunzip -c | dd",
             )
 
-    def clone_device(
-        self,
-        source: str,
-        destination: str,
-        block_size: str = "4M",
-        progress_mode: str = "dd",
-        temp_file: bool = False,
-        on_output: Optional[Callable[[str], None]] = None,
-    ) -> OperationResult:
-        """Clona source (disco o partición) a destination usando dd."""
-        return self._run_dd(source, destination, block_size, progress_mode, temp_file, on_output)
-
-    def create_image(
-        self,
-        source: str,
-        image_path: str,
-        block_size: str = "4M",
-        progress_mode: str = "dd",
-        compress: bool = False,
-        temp_file: bool = False,
-        on_output: Optional[Callable[[str], None]] = None,
-    ) -> OperationResult:
-        """Crea una imagen (.img/.iso) de source en image_path.
-
-        compress:
-          - Si True, comprime la imagen con gzip (.img.gz / .iso.gz).
-        temp_file:
-          - Si True, escribe primero en <image_path>.tmp y solo renombra
-            al destino final si la operación tiene éxito.
-        """
-        if compress:
-            return self._run_dd_compress(
-                source, image_path, block_size, progress_mode, temp_file, on_output
-            )
-        return self._run_dd(
-            source, image_path, block_size, progress_mode, temp_file, on_output
-        )
-
     def restore_image(
         self,
         image_path: str,
@@ -552,7 +529,7 @@ class DiskOperations:
 
         decompress:
           - Si True, descomprime la imagen con gunzip antes de restaurar
-            (para archivos .img.gz / .iso.gz creados con compresión).
+            (para archivos .img.gz / .iso.gz creados con compresion).
         temp_file:
           - Si True, escribe primero en <destination>.tmp y solo renombra
             al destino final si la operación tiene éxito.
@@ -575,3 +552,4 @@ class DiskOperations:
     def list_disks_cmd(self, on_output: Optional[Callable[[str], None]] = None) -> OperationResult:
         """Ejecuta fdisk -l para listar discos."""
         return self._run_privileged(["fdisk", "-l"], on_output=on_output)
+
