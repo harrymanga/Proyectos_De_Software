@@ -46,13 +46,33 @@ class DiskOperations:
         return self._running
 
     def cancel(self) -> None:
-        """Cancela la operación en curso si existe."""
-        if self._process is not None:
+        """Cancela la operación en curso si existe.
+
+        El proceso puede estar elevado con pkexec/sudo (root), por lo que el
+        usuario de la GUI puede no tener permiso para enviarle señales.
+        Capturamos PermissionError y ProcessLookupError para no crashear la
+        GUI al pulsar Cancelar.
+        """
+        if self._process is None:
+            return
+        try:
             self._process.terminate()
             try:
                 self._process.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                self._process.kill()
+                try:
+                    self._process.kill()
+                except (PermissionError, ProcessLookupError):
+                    pass
+                try:
+                    self._process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+        except (PermissionError, ProcessLookupError):
+            pass
+        finally:
+            self._process = None
+            self._running = False
 
     def _run(
         self,
