@@ -9,22 +9,26 @@ o binarios precompilados, por CLI o con el wizard GUI.
 pip install -e ".[dev,gui,build]"
 ```
 
+Punto de entrada rápido (crea `.venv`, instala el proyecto y ejecuta):
+
+```bash
+# CLI (por defecto)
+./run.sh --cli [args...]
+
+# GUI (wizard de 7 pasos)
+./run.sh --gui [args...]
+
+# Sin flag: por defecto se ejecuta la CLI
+./run.sh --help
+
+# En Windows
+run.bat --cli [args...]
+run.bat --gui [args...]
+```
+
 O con los scripts por plataforma (crean venv, instalan, generan `dist/`
 y hacen smoke tests):
 
-```bash
-scripts/build-linux.sh                          # Linux (+ .desktop y AppImage opcionales)
-VENV_DIR=/tmp/venv BUILD_DIST=0 scripts/build-linux.sh
-INSTALL_DESKTOP=1 APPIMAGE=1 scripts/build-linux.sh
-scripts/build-macos.sh                          # macOS (paquete local; AppImage es solo Linux)
-powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1   # Windows
-scripts/build-appimage.sh                       # AppImage dual CLI+GUI (solo Linux; tools/ locales, red solo pip)
-```
-
-> En Python 3.14+ el extra `build` omite `pyside6-tools` (sin release para
-> esa versión); el resto instala con normalidad.
-
-Revisa el entorno con:
 
 ```bash
 appimage-builder doctor

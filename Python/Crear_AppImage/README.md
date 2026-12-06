@@ -24,11 +24,30 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ## Uso rápido
 
 ```bash
-./run.sh --help   # crea .venv, instala el proyecto y muestra la ayuda
+# CLI (por defecto)
+./run.sh --cli [args...]   # crea .venv, instala el proyecto y ejecuta la CLI
+
+# GUI (wizard de 7 pasos)
+./run.sh --gui [args...]   # crea .venv, instala el proyecto y ejecuta la GUI
+
+# Sin flag: por defecto se ejecuta la CLI (compatibilidad)
+./run.sh --help            # muestra la ayuda de la CLI
 ```
 
-En Windows: `run.bat --help`. Equivalente manual (con el proyecto
-instalado con `pip install -e .`):
+En Windows:
+
+```bat
+rem CLI (por defecto)
+run.bat --cli [args...]
+
+rem GUI (wizard de 7 pasos)
+run.bat --gui [args...]
+
+rem Sin flag: por defecto se ejecuta la CLI
+run.bat --help
+```
+
+Equivalente manual (con el proyecto instalado con `pip install -e .`):
 
 ```bash
 # CLI
@@ -41,6 +60,7 @@ appimage-builder doctor                       # diagnostica el entorno
 # GUI
 appimage-builder-gui [proyecto/]
 ```
+
 
 Sin red, usa las herramientas vendorizadas en `tools/`:
 
