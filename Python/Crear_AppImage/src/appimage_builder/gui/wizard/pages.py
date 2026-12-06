@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWizardPage,
 )
 
+from appimage_builder.bundler.appdir import AppDirBuilder
 from appimage_builder.core.constants import Architecture, BuildType, Compression
 from appimage_builder.gui.styles.themes import apply_theme, available_themes, saved_theme
 from appimage_builder.gui.widgets.collapsible import CollapsibleSection
@@ -70,7 +71,12 @@ class WelcomePage(QWizardPage):
         browse.clicked.connect(self._browse)
         row.addWidget(self.path_edit, 1)
         row.addWidget(browse)
-        layout.addLayout(row)
+        self.tpl_button = QPushButton("Generar plantillas (AppRun, .desktop…)")
+        self.tpl_button.setToolTip(
+            "Genera AppRun, archivo .desktop y metainfo en una carpeta destino sin construir el AppImage."
+        )
+        self.tpl_button.clicked.connect(self._generate_templates)
+        layout.addWidget(self.tpl_button)
 
         self.detected_label = QLabel("")
         self.detected_label.setWordWrap(True)
@@ -134,6 +140,35 @@ class WelcomePage(QWizardPage):
         finally:
             self.theme_combo.blockSignals(False)
         self._refresh_detection()
+
+    def _generate_templates(self) -> None:
+        """Genera AppRun, .desktop y metainfo en una carpeta destino."""
+        wiz = _wizard(self)
+        project_path = self.path_edit.text().strip() or "."
+        dest = QFileDialog.getExistingDirectory(
+            self, "Seleccionar carpeta destino para las plantillas", str(Path.home())
+        )
+        if not dest:
+            return
+        try:
+            wiz.controller.detect_project(project_path)
+            config = wiz.viewmodel.to_config()
+            appdir = Path(dest)
+            appdir.mkdir(parents=True, exist_ok=True)
+            builder = AppDirBuilder(
+                project=config.project,
+                build=config.build,
+                appdir=appdir,
+            )
+            written = builder.build_base()
+            QMessageBox.information(
+                self,
+                "Plantillas generadas",
+                f"Se generaron {len(written)} archivos en:\n{dest}\n\n"
+                + "\n".join(f"• {p.name}" for p in sorted(written.values())),
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Error al generar plantillas", str(e))
 
     def validatePage(self) -> bool:
         wiz = _wizard(self)

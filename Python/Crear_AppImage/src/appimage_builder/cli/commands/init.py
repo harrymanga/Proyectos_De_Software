@@ -24,6 +24,11 @@ def init(
     from_template: str | None = typer.Option(
         None, "--from-template", help="Parte de una plantilla guardada en vez de detectar."
     ),
+    appdir: Path | None = typer.Option(
+        None,
+        "--appdir",
+        help="Directorio donde generar AppRun, .desktop, AppStream e icono (sin construir el AppImage).",
+    ),
 ) -> None:
     """Detecta el tipo de proyecto y escribe [tool.appimage-builder]."""
     del ctx
@@ -44,6 +49,25 @@ def init(
                 f"Detectado: [cyan]{config.project.build_type.value}[/cyan] "
                 f"entry_point=[cyan]{config.project.entry_point or '(vacío)'}[/cyan]"
             )
+
+        # Si se pide --appdir, generar los archivos de plantilla del AppDir
+        # sin escribir el TOML ni construir el AppImage.
+        if appdir is not None:
+            appdir = appdir.expanduser().resolve()
+            appdir.mkdir(parents=True, exist_ok=True)
+            from appimage_builder.bundler.appdir import AppDirBuilder
+
+            builder = AppDirBuilder(
+                project=config.project,
+                build=config.build,
+                appdir=appdir,
+            )
+            written = builder.build_base()
+            console.print(
+                f"[green]✅ Plantillas generadas en {appdir}[/green]: "
+                + ", ".join(p.name for p in written.values())
+            )
+            return
 
         block = {
             "project": {

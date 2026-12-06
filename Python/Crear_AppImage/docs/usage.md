@@ -39,9 +39,8 @@ appimage-builder doctor --json   # salida para scripts
 
 ```bash
 cd tu-proyecto
-appimage-builder init            # detecta y escribe [tool.appimage-builder]
-appimage-builder build           # construye dist/<nombre>-<arch>.AppImage
-```
+appimage-builder init --appdir AppDir   # genera AppRun, .desktop, AppStream e icono sin construir
+
 
 Overrides frecuentes (`CLI > ENV > TOML > defaults`):
 
@@ -100,7 +99,7 @@ Token para descargas de GitHub: `GITHUB_TOKEN`.
 
 | Comando | Uso |
 |---|---|
-| `init [-p DIR] [--force] [--stdout] [--from-template N]` | Detecta y escribe la config inicial |
+| `init [-p DIR] [--force] [--stdout] [--from-template N] [--appdir D]` | Detecta y escribe la config inicial; con `--appdir` genera AppRun, .desktop y metainfo sin construir |
 | `build [opts] [--dry-run]` | Construye el AppImage con progreso Rich |
 | `validate [--appdir D] [--desktop F] [--metainfo F]` | Valida config/AppDir (exit 80 si falla) |
 | `doctor [--json]` | Diagnóstico del entorno |

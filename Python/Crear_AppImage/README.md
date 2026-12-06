@@ -53,13 +53,17 @@ Equivalente manual (con el proyecto instalado con `pip install -e .`):
 # CLI
 cd tu-proyecto
 appimage-builder init                         # detecta y escribe [tool.appimage-builder]
+appimage-builder init --appdir AppDir         # genera AppRun, .desktop, AppStream e icono sin construir
 appimage-builder build                        # dist/<nombre>-<arch>.AppImage
 appimage-builder validate --appdir AppDir     # valida el resultado
 appimage-builder doctor                       # diagnostica el entorno
 
 # GUI
-appimage-builder-gui [proyecto/]
+appimage-builder-gui [proyecto/]              # wizard de 7 pasos: detecta, configura y construye
+appimage-builder-gui [proyecto/]              # Paso 1: botón "Generar plantillas (AppRun, .desktop…)"
+                                              # para crear archivos base sin construir el AppImage
 ```
+
 
 
 Sin red, usa las herramientas vendorizadas en `tools/`:
