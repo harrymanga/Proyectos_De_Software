@@ -19,9 +19,7 @@ def test_build_config_prune_paths_default_empty() -> None:
 def test_cli_mapping_applies_prune_paths() -> None:
     manager = ConfigManager()
     final = manager.merge(
-        cli_settings=manager.load_cli(
-            prune_paths=["usr/lib/python3*/site-packages/PyQt5/Qt5/qml"]
-        ),
+        cli_settings=manager.load_cli(prune_paths=["usr/lib/python3*/site-packages/PyQt5/Qt5/qml"]),
         env_config={},
     )
     assert final.build.prune_paths == ["usr/lib/python3*/site-packages/PyQt5/Qt5/qml"]
@@ -77,6 +75,4 @@ def test_detect_preloads_prune_paths(tmp_path: Path) -> None:
     state = WizardState(project_path=tmp_path)
     state.detect()
     assert state.prune_paths == ["usr/lib/python3*/site-packages/PyQt5/Qt5/qml"]
-    assert state.to_config().build.prune_paths == [
-        "usr/lib/python3*/site-packages/PyQt5/Qt5/qml"
-    ]
+    assert state.to_config().build.prune_paths == ["usr/lib/python3*/site-packages/PyQt5/Qt5/qml"]

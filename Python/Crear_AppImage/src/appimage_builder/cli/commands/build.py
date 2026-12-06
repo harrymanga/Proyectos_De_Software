@@ -59,7 +59,9 @@ def build(
         None, "--exclude-library", help="Librería a excluir en linuxdeploy (repetible)."
     ),
     prune_path: list[str] | None = typer.Option(
-        None, "--prune-path", help="Ruta glob (relativa al AppDir) a podar antes de linuxdeploy (repetible)."
+        None,
+        "--prune-path",
+        help="Ruta glob (relativa al AppDir) a podar antes de linuxdeploy (repetible).",
     ),
     linuxdeploy: Path | None = typer.Option(
         None, "--linuxdeploy", help="Binario local de linuxdeploy (sin descarga)."

@@ -127,9 +127,14 @@ class BuildService:
         """Copia el artefacto real a la ruta de salida final."""
         target = self.output_path
         target.parent.mkdir(parents=True, exist_ok=True)
-        if self._built_artifact is not None and self._built_artifact.exists():
-            if self._built_artifact.resolve() != target.resolve():
-                shutil.copy2(self._built_artifact, target)
+        if self._built_artifact is None or not self._built_artifact.exists():
+            raise BuildError(
+                "No se generó ningún artefacto AppImage.",
+                stage="creating_appimage",
+                hint="appimagetool puede no estar disponible o falló silenciosamente.",
+            )
+        if self._built_artifact.resolve() != target.resolve():
+            shutil.copy2(self._built_artifact, target)
         return target
 
     async def _report(
@@ -149,6 +154,21 @@ class BuildService:
                     details=details,
                 )
             )
+
+    async def _forward_progress(
+        self,
+        callback: Callable[[BuildProgress], Awaitable[None]] | None,
+        stage: BuildStage,
+        update: BuildProgress,
+    ) -> None:
+        """Reenvía el progreso de un paso hijo manteniendo la etapa del build."""
+        await self._report(
+            callback,
+            stage,
+            update.progress,
+            update.message,
+            update.details,
+        )
 
     async def _prepare_appdir(
         self,
@@ -202,17 +222,11 @@ class BuildService:
             "Verificando runtimes en cache...",
         )
 
-        async def forward(update: BuildProgress) -> None:
-            # El manager ya emite fracción 0..1 dentro de la etapa.
-            await self._report(
-                progress_callback,
-                BuildStage.DOWNLOADING_RUNTIME,
-                update.progress,
-                update.message,
-                update.details,
+        await self.runtime_manager.ensure_all(
+            progress=lambda u: self._forward_progress(
+                progress_callback, BuildStage.DOWNLOADING_RUNTIME, u
             )
-
-        await self.runtime_manager.ensure_all(progress=forward)
+        )
 
         await self._report(
             progress_callback,
@@ -236,22 +250,19 @@ class BuildService:
             f"Instalando payload ({self.project_config.build_type.value})...",
         )
 
-        async def forward(update: BuildProgress) -> None:
-            await self._report(
-                progress_callback,
-                BuildStage.INSTALLING_DEPS,
-                update.progress,
-                update.message,
-                update.details,
-            )
-
         builder = get_builder(
             self.project_config.build_type,
             project=self.project_config,
             build=self.build_config,
             project_root=self.project_root,
         )
-        await builder.install(appdir=self.appdir, progress=forward, cancel_event=cancel_event)
+        await builder.install(
+            appdir=self.appdir,
+            progress=lambda u: self._forward_progress(
+                progress_callback, BuildStage.INSTALLING_DEPS, u
+            ),
+            cancel_event=cancel_event,
+        )
 
         await self._report(
             progress_callback,
@@ -306,15 +317,6 @@ class BuildService:
                 f"AppDir podado: {removed['dirs']} dirs, {removed['files']} archivos",
             )
 
-        async def forward(update: BuildProgress) -> None:
-            await self._report(
-                progress_callback,
-                BuildStage.RUNNING_LINUXDEPLOY,
-                update.progress,
-                update.message,
-                update.details,
-            )
-
         await run_linuxdeploy(
             linuxdeploy=self.runtime_manager.resolve_linuxdeploy(),
             appdir=self.appdir,
@@ -324,7 +326,9 @@ class BuildService:
             project=self.project_config,
             build=self.build_config,
             no_fuse=self.runtime_config.no_fuse,
-            progress=forward,
+            progress=lambda u: self._forward_progress(
+                progress_callback, BuildStage.RUNNING_LINUXDEPLOY, u
+            ),
             cancel_event=cancel_event,
         )
         await asyncio.to_thread(self._repair_root_files)
@@ -395,15 +399,6 @@ class BuildService:
             "Creando AppImage con appimagetool...",
         )
 
-        async def forward(update: BuildProgress) -> None:
-            await self._report(
-                progress_callback,
-                BuildStage.CREATING_APPIMAGE,
-                update.progress,
-                update.message,
-                update.details,
-            )
-
         # Construir en el work_dir y luego copiar a la salida final.
         tmp_output = self.work_dir / self.output_path.name
         artifact = await run_appimagetool(
@@ -413,7 +408,9 @@ class BuildService:
             project=self.project_config,
             build=self.build_config,
             no_fuse=self.runtime_config.no_fuse,
-            progress=forward,
+            progress=lambda u: self._forward_progress(
+                progress_callback, BuildStage.CREATING_APPIMAGE, u
+            ),
             cancel_event=cancel_event,
         )
         self._built_artifact = artifact
@@ -474,19 +471,10 @@ class BuildService:
             "Firmando AppImage...",
         )
 
-        async def forward(update: BuildProgress) -> None:
-            await self._report(
-                progress_callback,
-                BuildStage.SIGNING,
-                update.progress,
-                update.message,
-                update.details,
-            )
-
         await sign_appimage(
             appimage=target,
             sign_key=self.build_config.sign_key,
-            progress=forward,
+            progress=lambda u: self._forward_progress(progress_callback, BuildStage.SIGNING, u),
         )
         await self._report(
             progress_callback,
@@ -501,6 +489,3 @@ class BuildService:
             shutil.rmtree(self._work_dir, ignore_errors=True)
             self._work_dir = None
             self._appdir = None
-
-    def __del__(self) -> None:
-        self.cleanup()

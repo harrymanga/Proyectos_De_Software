@@ -108,31 +108,34 @@ class GenericBuilder(BaseBuilder):
                 shutil.copy2(item, dest)
 
     def _resolve_binary(self) -> Path:
-        # 1. entry_point como ruta (absoluta o relativa al proyecto).
+        """Localiza el binario de entrada, siempre relativo a project_root."""
         entry = self.project.entry_point.strip()
         if entry:
-            candidates = [
-                Path(entry).expanduser(),
-                self.project_root / entry,
-            ]
+            # Rutas relativas (sin '/') se resuelven contra project_root,
+            # nunca contra el CWD del proceso (impredecible).
+            is_relative = "/" not in entry and "\\" not in entry
+            if is_relative:
+                candidates = [self.project_root / entry, Path(entry).expanduser()]
+            else:
+                candidates = [Path(entry).expanduser(), self.project_root / entry]
             for candidate in candidates:
                 if candidate.is_file():
-                    return candidate
+                    return candidate.resolve()
             # 2. entry_point como nombre de ejecutable en la raíz.
             named = self._find_named(entry)
             if named is not None:
-                return named
+                return named.resolve()
         # 3. Nombre del proyecto como ejecutable.
         named = self._find_named(self.project.name)
         if named is not None:
-            return named
+            return named.resolve()
         # 4. Primer ejecutable suelto (heurística).
         fallback = self._find_any_executable()
         if fallback is not None:
-            return fallback
+            return fallback.resolve()
         raise self.fail(
             "No se encontró ningún binario precompilado en el proyecto.",
-            hint="Define entry_point con la ruta o nombre del ejecutable.",
+            hint="Define entry_point con la ruta o nombre del ejecutante.",
         )
 
     def _find_named(self, name: str) -> Path | None:

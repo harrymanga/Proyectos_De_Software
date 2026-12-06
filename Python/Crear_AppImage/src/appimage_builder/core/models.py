@@ -20,6 +20,17 @@ from appimage_builder.core.constants import (
 )
 
 
+def _resolve_path(v: Any) -> Any:
+    """Resuelve str/Path a ``Path.expanduser().resolve()``. Listas recursivas."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, (str, Path)):
+        return Path(v).expanduser().resolve()
+    if isinstance(v, list):
+        return [_resolve_path(p) for p in v]
+    return v
+
+
 class ProjectConfig(BaseModel):
     """Configuración del proyecto a empaquetar."""
 
@@ -81,9 +92,7 @@ class ProjectConfig(BaseModel):
     @field_validator("icon", "desktop_entry", "appstream", mode="before")
     @classmethod
     def resolve_paths(cls, v: str | Path | None) -> Path | None:
-        if v is None or v == "":
-            return None
-        return Path(v).expanduser().resolve()
+        return _resolve_path(v)
 
     @model_validator(mode="after")
     def validate_entry_point(self) -> Self:
@@ -137,11 +146,7 @@ class BuildConfig(BaseModel):
     )
     @classmethod
     def resolve_paths(cls, v: Any) -> Any:
-        if isinstance(v, (str, Path)):
-            return Path(v).expanduser().resolve()
-        if isinstance(v, list):
-            return [Path(p).expanduser().resolve() for p in v]
-        return v
+        return _resolve_path(v)
 
     @field_validator("update_information")
     @classmethod
@@ -180,14 +185,12 @@ class RuntimeConfig(BaseModel):
     @field_validator("cache_dir", mode="before")
     @classmethod
     def resolve_cache_dir(cls, v: str | Path) -> Path:
-        return Path(v).expanduser().resolve()
+        return _resolve_path(v)
 
     @field_validator("linuxdeploy_path", "appimagetool_path", mode="before")
     @classmethod
     def resolve_tool_paths(cls, v: Any) -> Any:
-        if v is None or v == "":
-            return None
-        return Path(v).expanduser().resolve() if isinstance(v, (str, Path)) else v
+        return _resolve_path(v)
 
 
 class AppImageBuilderConfig(BaseModel):

@@ -227,39 +227,96 @@ class ConfigManager:
         self._final_config = base
         return base
 
+    def _apply_overrides(
+        self,
+        config: AppImageBuilderConfig,
+        section: str,
+        fields: dict[str, str],
+        *,
+        source: dict[str, Any],
+        transforms: dict[str, Any] | None = None,
+    ) -> AppImageBuilderConfig:
+        """Aplica overrides de una sección (ENV o CLI) con mapeo de atributos."""
+        transforms = transforms or {}
+        model_section = getattr(config, section)
+        for source_attr, value in source.items():
+            if source_attr not in fields:
+                continue
+            if value is None:
+                continue
+            if isinstance(value, list) and not value:
+                continue
+            model_attr = fields[source_attr]
+            if source_attr in transforms:
+                value = transforms[source_attr](value)
+            setattr(model_section, model_attr, value)
+        return config
+
     def _apply_env_overrides(
         self, config: AppImageBuilderConfig, env_config: dict[str, Any]
     ) -> AppImageBuilderConfig:
         """Aplica overrides desde variables de entorno."""
-        if "project" in env_config:
-            for key, value in env_config["project"].items():
-                if hasattr(config.project, key):
-                    setattr(config.project, key, value)
-
-        if "build" in env_config:
-            for key, value in env_config["build"].items():
-                if hasattr(config.build, key):
-                    # Conversión de tipos básicos
-                    if key in {"sign"}:
-                        value = value.lower() in ("true", "1", "yes")
-                    elif key in {"extra_files"} and isinstance(value, str):
-                        value = [Path(p.strip()) for p in value.split(":") if p.strip()]
-                    setattr(config.build, key, value)
-
-        if "runtime" in env_config:
-            for key, value in env_config["runtime"].items():
-                if hasattr(config.runtime, key):
-                    if key in {"no_fuse"}:
-                        value = value.lower() in ("true", "1", "yes")
-                    setattr(config.runtime, key, value)
-
+        env_transforms = {
+            "sign": lambda v: str(v).lower() in ("true", "1", "yes"),
+            "no_fuse": lambda v: str(v).lower() in ("true", "1", "yes"),
+            "extra_files": lambda v: (
+                [Path(p.strip()) for p in v.split(":") if p.strip()] if isinstance(v, str) else v
+            ),
+        }
+        # ENV config está organizado por sección: {project: {...}, build: {...}, runtime: {...}}
+        for section_name, section_data in env_config.items():
+            section_fields = {
+                "project": {
+                    "name": "name",
+                    "version": "version",
+                    "description": "description",
+                    "author": "author",
+                    "license": "license",
+                    "homepage": "homepage",
+                    "build_type": "build_type",
+                    "entry_point": "entry_point",
+                    "gui_entry_point": "gui_entry_point",
+                    "python_version": "python_version",
+                    "python_date": "python_date",
+                    "icon": "icon",
+                    "desktop_entry": "desktop_entry",
+                    "appstream": "appstream",
+                },
+                "build": {
+                    "output": "output",
+                    "architecture": "architecture",
+                    "compression": "compression",
+                    "update_information": "update_information",
+                    "sign": "sign",
+                    "sign_key": "sign_key",
+                    "extra_files": "extra_files",
+                    "pre_package_hook": "pre_package_hook",
+                    "post_install_hook": "post_install_hook",
+                    "excluded_libraries": "excluded_libraries",
+                    "prune_paths": "prune_paths",
+                    "bundle_tree": "bundle_tree",
+                    "env_vars": "env",
+                },
+                "runtime": {
+                    "linuxdeploy_version": "linuxdeploy_version",
+                    "appimagetool_version": "appimagetool_version",
+                    "python_standalone_date": "python_standalone_date",
+                    "cache_dir": "cache_dir",
+                    "no_fuse": "no_fuse",
+                    "github_token": "github_token",
+                    "linuxdeploy_path": "linuxdeploy_path",
+                    "appimagetool_path": "appimagetool_path",
+                },
+            }.get(section_name, {})
+            config = self._apply_overrides(
+                config, section_name, section_fields, source=section_data, transforms=env_transforms
+            )
         return config
 
     def _apply_cli_overrides(
         self, config: AppImageBuilderConfig, cli: CLISettings
     ) -> AppImageBuilderConfig:
         """Aplica overrides desde CLI (máxima prioridad)."""
-        # Project overrides
         project_fields = {
             "project_name": "name",
             "project_version": "version",
@@ -276,12 +333,6 @@ class ConfigManager:
             "desktop_entry": "desktop_entry",
             "appstream": "appstream",
         }
-        for cli_attr, model_attr in project_fields.items():
-            value = getattr(cli, cli_attr)
-            if value is not None:
-                setattr(config.project, model_attr, value)
-
-        # Build overrides
         build_fields = {
             "output": "output",
             "architecture": "architecture",
@@ -297,12 +348,6 @@ class ConfigManager:
             "prune_paths": "prune_paths",
             "bundle_tree": "bundle_tree",
         }
-        for cli_attr, model_attr in build_fields.items():
-            value = getattr(cli, cli_attr)
-            if value is not None and (not isinstance(value, list) or value):
-                setattr(config.build, model_attr, value)
-
-        # Runtime overrides
         runtime_fields = {
             "linuxdeploy_version": "linuxdeploy_version",
             "appimagetool_version": "appimagetool_version",
@@ -313,11 +358,10 @@ class ConfigManager:
             "linuxdeploy_path": "linuxdeploy_path",
             "appimagetool_path": "appimagetool_path",
         }
-        for cli_attr, model_attr in runtime_fields.items():
-            value = getattr(cli, cli_attr)
-            if value is not None:
-                setattr(config.runtime, model_attr, value)
-
+        cli_data = cli.model_dump(exclude_none=True)
+        config = self._apply_overrides(config, "project", project_fields, source=cli_data)
+        config = self._apply_overrides(config, "build", build_fields, source=cli_data)
+        config = self._apply_overrides(config, "runtime", runtime_fields, source=cli_data)
         return config
 
     def get_final_config(self) -> AppImageBuilderConfig:
