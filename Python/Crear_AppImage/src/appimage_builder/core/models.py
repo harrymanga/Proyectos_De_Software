@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Self
 
@@ -170,6 +171,22 @@ class RuntimeConfig(BaseModel):
     linuxdeploy_version: Annotated[str, Field(default="latest")]
     appimagetool_version: Annotated[str, Field(default="latest")]
     python_standalone_date: Annotated[str | None, Field(default=None, pattern=r"^\d{8}$")]
+
+    @field_validator("python_standalone_date")
+    @classmethod
+    def validate_python_standalone_date(cls, v: str | None) -> str | None:
+        """Valida que python_standalone_date sea una fecha real (YYYYMMDD)."""
+        if v is None:
+            return None
+        try:
+            datetime.strptime(v, "%Y%m%d")
+        except ValueError:
+            raise ValueError(
+                f"python_standalone_date debe ser una fecha válida YYYYMMDD, obtuvo {v!r}."
+            ) from None
+
+        return v
+
     cache_dir: Annotated[
         Path, Field(default_factory=lambda: Path.home() / ".cache" / "appimage-builder")
     ]
