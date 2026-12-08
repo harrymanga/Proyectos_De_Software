@@ -258,23 +258,39 @@ def _detect_requirements(project_path: Path) -> str | None:
 
 
 def _detect_binary(project_path: Path) -> str | None:
-    """Detecta binario ejecutable suelto."""
+    """Detecta binario ejecutable suelto como entry point principal.
+
+    Excluye librerías compartidas (.dll, .so, .dylib) que no son
+    ejecutables lanzables directamente, y prioriza binarios sin
+    extensión o con .exe (típicos de aplicaciones .NET/Mono como ILSpy).
+    """
+    library_exts = {".dll", ".so", ".dylib"}
+    best: str | None = None
     for item in project_path.iterdir():
-        if item.is_file() and item.stat().st_mode & 0o111:  # Ejecutable
-            # Excluir archivos comunes que no son la app principal
-            if item.name not in {
-                "configure",
-                "install.sh",
-                "build.sh",
-                "run.sh",
-                "test.sh",
-                "Makefile",
-                "cmake",
-                "meson",
-                "ninja",
-            } and item.suffix not in {".desktop", ".png", ".svg", ".txt", ".md"}:
-                return item.name
-    return None
+        if not item.is_file() or not item.stat().st_mode & 0o111:
+            continue
+        if item.name in {
+            "configure",
+            "install.sh",
+            "build.sh",
+            "run.sh",
+            "test.sh",
+            "Makefile",
+            "cmake",
+            "meson",
+            "ninja",
+        }:
+            continue
+        if item.suffix in {".desktop", ".png", ".svg", ".txt", ".md"}:
+            continue
+        if item.suffix.lower() in library_exts:
+            continue  # librería compartida, no ejecutable principal
+        # Candidato válido: ejecutable que no es librería
+        if item.suffix.lower() in {".exe", ""} or best is None:
+            best = item.name
+            if item.suffix.lower() in {".exe", ""}:
+                return best  # ejecutable principal directo
+    return best
 
 
 def find_project_root(start_path: Path | None = None) -> Path:
