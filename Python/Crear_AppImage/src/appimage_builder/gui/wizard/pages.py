@@ -154,6 +154,9 @@ class WelcomePage(QWizardPage):
         try:
             wiz.controller.detect_project(project_path)
             config = wiz.viewmodel.to_config()
+            # Usar el nombre real de la carpeta del proyecto, no el valor por
+            # defecto del estado del wizard.
+            config.project.name = Path(project_path).expanduser().resolve().name
             appdir = Path(dest)
             appdir.mkdir(parents=True, exist_ok=True)
             builder = AppDirBuilder(
