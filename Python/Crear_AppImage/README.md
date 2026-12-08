@@ -61,9 +61,23 @@ appimage-builder doctor                       # diagnostica el entorno
 # GUI
 appimage-builder-gui [proyecto/]              # wizard de 7 pasos: detecta, configura y construye
 appimage-builder-gui [proyecto/]              # Paso 1: botón "Generar plantillas (AppRun, .desktop…)"
-                                              # para crear archivos base sin construir el AppImage
+# Generar plantillas de AppDir (sin construir el AppImage)
+
+Puedes generar los archivos base de un AppDir (AppRun, .desktop, metainfo e icono)
+sin ejecutar el build completo:
+
+```bash
+# CLI
+appimage-builder init --appdir AppDir
+
+# GUI
+appimage-builder-gui [proyecto/]
+# Paso 1: clic en "Generar plantillas (AppRun, .desktop…)" y elige carpeta destino.
 ```
 
+Esto crea `AppRun`, `<nombre>.desktop`, `<nombre>.metainfo.xml` y `<nombre>.png`
+usando el nombre real de la carpeta del proyecto. Los archivos del proyecto
+(binarios, DLLs, recursos) se empaquetan después con `appimage-builder build`.
 
 
 Sin red, usa las herramientas vendorizadas en `tools/`:
@@ -91,7 +105,7 @@ mi-app --gui       # GUI
 ## Desarrollo
 
 ```bash
-python -m pytest tests/ -q            # 67 tests (marcadores: unit, integration, gui, slow)
+python -m pytest tests/ -q            # 78 tests (marcadores: unit, integration, gui, slow)
 python -m pytest tests/ -m "not slow" -q --cov --cov-report=term --cov-fail-under=60
 ruff check src/ tests/ && ruff format --check src/ tests/
 python -m mypy -p appimage_builder    # ratchet: bajar a 0 errores (ver CI typing)

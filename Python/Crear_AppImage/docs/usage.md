@@ -94,11 +94,28 @@ auto-empaqueta), y nunca pisa `AppRun` ni el `.desktop`/icono generados.
 Variables de entorno: `APPIMAGE_BUILDER_PROJECT_NAME`,
 `APPIMAGE_BUILDER_BUILD_OUTPUT`, `APPIMAGE_BUILDER_RUNTIME_CACHE_DIR`, etc.
 Token para descargas de GitHub: `GITHUB_TOKEN`.
+## Generar plantillas de AppDir (sin construir el AppImage)
+
+Puedes generar los archivos base de un AppDir (AppRun, .desktop, metainfo e icono)
+sin ejecutar el build completo:
+
+```bash
+# CLI
+appimage-builder init --appdir AppDir
+
+# GUI
+appimage-builder-gui [proyecto/]
+# Paso 1: clic en "Generar plantillas (AppRun, .desktop…)" y elige carpeta destino.
+```
+
+Esto crea `AppRun`, `<nombre>.desktop`, `<nombre>.metainfo.xml` y `<nombre>.png`
+usando el nombre real de la carpeta del proyecto. Los archivos del proyecto
+(binarios, DLLs, recursos) se empaquetan después con `appimage-builder build`.
 
 ## Comandos
 
 | Comando | Uso |
-|---|---|
+
 | `init [-p DIR] [--force] [--stdout] [--from-template N] [--appdir D]` | Detecta y escribe la config inicial; con `--appdir` genera AppRun, .desktop y metainfo sin construir |
 | `build [opts] [--dry-run]` | Construye el AppImage con progreso Rich |
 | `validate [--appdir D] [--desktop F] [--metainfo F]` | Valida config/AppDir (exit 80 si falla) |
