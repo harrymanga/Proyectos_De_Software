@@ -381,6 +381,7 @@ def create_default_config(project_path: Path) -> AppImageBuilderConfig:
     """Crea una configuración por defecto detectando el proyecto."""
     from appimage_builder.core.services.project_service import detect_project_type
 
+    project_path = project_path.expanduser().resolve()
     project_type, detected_entry = detect_project_type(project_path)
 
     from appimage_builder.core.constants import BuildType as _BuildType
@@ -392,9 +393,11 @@ def create_default_config(project_path: Path) -> AppImageBuilderConfig:
     else:
         entry_point = ""
 
+    project_name = project_path.name or "myapp"
+
     return AppImageBuilderConfig(
         project=ProjectConfig(
-            name=project_path.name,
+            name=project_name,
             version="1.0.0",
             build_type=project_type,
             entry_point=entry_point,
