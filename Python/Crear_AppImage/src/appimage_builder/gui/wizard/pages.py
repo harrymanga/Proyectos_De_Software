@@ -71,6 +71,7 @@ class WelcomePage(QWizardPage):
         browse.clicked.connect(self._browse)
         row.addWidget(self.path_edit, 1)
         row.addWidget(browse)
+        layout.addLayout(row)
         self.tpl_button = QPushButton("Generar plantillas (AppRun, .desktop…)")
         self.tpl_button.setToolTip(
             "Genera AppRun, archivo .desktop y metainfo en una carpeta destino sin construir el AppImage."
